@@ -95,7 +95,7 @@ App `inventory`, `Device` model, migrations, `DB_ENGINE` (sqlite/postgresql), au
 
 ### S1 — PostgreSQL
 
-Green run of PG-only tests, `docs/SQL.md`. **Next in Block II.**
+`docs/SQL.md` (+ EN, PL), SQL ↔ ORM, transactions, dual-engine test matrix (**398 OK**; **46** skips on sqlite, **36** on postgresql). **Status: implemented** (two stable Postgres runs, 2026-11-30). **Next in Block II:** T2.2 pytest-django.
 
 ---
 
@@ -155,6 +155,7 @@ Django 5.2, DRF, PostgreSQL docs, OWASP API Security (auth module).
 | http-d1 | D1/T1 `core`, `/health/`, tests |
 | config-d1.2 | dotenv, env `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` |
 | routing-d1.3 | named URLs, test_routing |
-| orm-d2 | inventory Device, DB_ENGINE, migrations |
-| orm-t2.1 | test_device_model |
-| planned | S1, D3 DRF |
+| orm-d2 | full inventory domain, core normalization, migrations 0001–0005 |
+| orm-t2.1 | test_device_model, test_normalization (398) |
+| s1-postgres | docs/SQL.*, Postgres acceptance |
+| planned | T2.2, D3 DRF |

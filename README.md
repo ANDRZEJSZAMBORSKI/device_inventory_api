@@ -49,8 +49,9 @@
 | [Модуль D1.2 — конфигурация](#модуль-d12--конфигурация-и-12-factor) | `.env`, секреты, `ALLOWED_HOSTS` | `config/settings.py` |
 | [Модуль D1.3 — маршрутизация](#модуль-d13--именованные-url-reverse-resolve) | `name=`, `reverse`, 404 | `core/urls.py`, `tests/test_routing.py` |
 | [Конфигурация БД](#конфигурация-бд-db_engine) | SQLite / PostgreSQL, `DB_ENGINE` | `config/settings.py`, `.env.example` |
-| [Модуль D2 — ORM Device](#модуль-d2--orm-и-модель-device) | модель, миграции, автоген PK | `inventory/models.py` |
-| [Модуль T2 — тесты ORM](#модуль-t21--тестирование-orm) | `TestCase`, транзакции, concurrency | `tests/test_device_model.py` |
+| [Модуль D2 — ORM и домен](#модуль-d2--orm-и-модель-device) | модели, миграции, нормализация | `inventory/`, `core/` |
+| [Модуль T2 — тесты ORM](#модуль-t21--тестирование-orm) | `TestCase`, транзакции, dual-engine | `tests/test_device_model.py`, `tests/test_normalization.py` |
+| [Модуль S1 — PostgreSQL](#модуль-s1--postgresql-и-sql--orm) | SQL ↔ ORM, два движка, acceptance | `docs/SQL.md` |
 | [Учебный план](#учебная-программа) | полная программа курса | `docs/PLAN.md` |
 
 ### Содержание
@@ -67,9 +68,10 @@
 10. [Конфигурация БД](#конфигурация-бд-db_engine)
 11. [Модуль D2 — ORM и модель Device](#модуль-d2--orm-и-модель-device)
 12. [Модуль T2.1 — тестирование ORM](#модуль-t21--тестирование-orm)
-13. [Команды тестирования](#команды-тестирования)
-14. [Учебная программа](#учебная-программа)
-15. [Дальнейшее развитие](#дальнейшее-развитие)
+13. [Модуль S1 — PostgreSQL и SQL ↔ ORM](#модуль-s1--postgresql-и-sql--orm)
+14. [Команды тестирования](#команды-тестирования)
+15. [Учебная программа](#учебная-программа)
+16. [Дальнейшее развитие](#дальнейшее-развитие)
 
 ---
 
@@ -94,16 +96,18 @@ python manage.py runserver
 curl -s http://127.0.0.1:8000/health/ | head
 ```
 
-Регрессия HTTP, маршрутизации и ORM (основной набор на SQLite):
+Полный набор Django-тестов (SQLite, быстрый dev-прогон):
 
 ```bash
-python manage.py test tests.test_device_model tests.test_routing tests.test_health -v 2
+python manage.py test -v 2
 ```
+
+Ожидание: **398** тестов, **OK**, **skipped=46** (только PostgreSQL-only). На Postgres — **skipped=36** (только SQLite-only); см. [модуль S1](#модуль-s1--postgresql-и-sql--orm).
 
 Проверка модели в shell (после `migrate`):
 
 ```bash
-python manage.py shell -c "from inventory.models import Device; d=Device.objects.create(); print(d.device_id, d.state)"
+python manage.py shell -c "from inventory.models import Device; d=Device.objects.create(category=category); print(d.device_id, d.state)"
 ```
 
 Проверка маршрутов в shell:
@@ -121,18 +125,22 @@ python manage.py shell -c "from django.urls import reverse; print(reverse('healt
 ```text
 device_inventory_api/
   config/                 # настройки проекта, корневой urlconf, WSGI/ASGI
-  core/                   # HTTP: health, version (инфраструктурный слой)
-  inventory/              # домен: модель Device, миграции (модуль D2)
-    models.py
-    migrations/
+  core/                   # HTTP: health, version; BaseModel; нормализация (SQLite path)
+    normalization.py
+    managers.py / querysets.py
+    sqlite_functions.py / sqlite_triggers.py
+  inventory/              # домен инвентаризации (модуль D2)
+    models.py             # Device, справочники, Assignment, DFU, история, …
+    migrations/           # 0001 … 0005 (PG normalize_text + триггеры)
   tests/                  # проектные тесты (вне startapp)
-    __init__.py
-    test_health.py        # модуль D1: Client + HttpRequest
-    test_routing.py       # D1.3: reverse, resolve, 404
-    test_device_model.py  # D2/T2: ORM, транзакции, concurrency (часть — PostgreSQL)
+    test_health.py        # D1 / T1
+    test_routing.py       # D1.3
+    test_device_model.py  # D2 / T2: ORM, транзакции, полный домен
+    test_normalization.py # нормализация ORM/SQL/triggers (dual-engine)
   .env.example            # шаблон env (копия → .env локально)
   docs/
     PLAN.md               # учебная программа (RU/EN/PL)
+    SQL.md                # модуль S1: SQL ↔ ORM (RU/EN/PL)
   manage.py
   requirements.txt
   README.md
@@ -397,9 +405,11 @@ python -c "from django.core.management.utils import get_random_secret_key; print
 Зависимость **`psycopg`** (v3) указана в `requirements.txt` для PostgreSQL.
 
 ```bash
-python manage.py migrate    # применить inventory.0001 … 0003
+python manage.py migrate    # inventory.0001 … 0005
 python manage.py dbshell    # psql / sqlite3 — по выбранному движку
 ```
+
+Подробные запросы, JOIN, транзакции и матрица skip: **[docs/SQL.md](docs/SQL.md)** (EN/PL: `docs/SQL.en.md`, `docs/SQL.pl.md`).
 
 ---
 
@@ -430,7 +440,9 @@ python manage.py dbshell    # psql / sqlite3 — по выбранному дв�
 |------|---------|-----------|
 | `device_id` | `CharField`, **PK**, `editable=False` | бизнес-id вида `device-001` |
 | `firmware_version` | `CharField`, default `"1.0.0"` | как в mock после `register` |
-| `state` | `CharField` + `choices` | `online`, `offline`, `dfu_in_progress` |
+| `category` | `ForeignKey` → `Category` | обязательная классификация устройства |
+| `manufacturer` | `ForeignKey` → `Manufacturer`, nullable | опционально |
+| `state` | `CharField` + `choices` | `online`, `offline`, `dfu_in_progress`, `under_maintenance`, `retired` |
 | `last_seen_at` | `DateTimeField`, `null=True` | до heartbeat — `None` |
 | `created_at` / `updated_at` | `auto_now_add` / `auto_now` | аудит |
 
@@ -456,9 +468,13 @@ PostgreSQL:
 
 | Файл | Содержание |
 |------|------------|
-| `0001_initial` | `Device`, `DeviceCounter` |
+| `0001_initial` | полная схема домена (`Device`, справочники, операции, история) + `DeviceCounter` |
 | `0002_create_device_counter` | `RunPython`: seed `DeviceCounter` pk=1 |
-| `0003_alter_device_options` | `ordering`, `verbose_name` |
+| `0003_create_normalize_text_function` | PostgreSQL: функция `normalize_text(TEXT)` |
+| `0004_normalize_text_trigger` | PostgreSQL: триггеры нормализации (первый набор таблиц) |
+| `0005_normalize_text_trigger_all_models` | PostgreSQL: триггеры на остальных моделях `inventory` |
+
+На **SQLite** эквивалент нормализации в БД подключается через `core.apps` (`sqlite_functions`, `sqlite_triggers`), не через эти SQL-миграции.
 
 Команды: `makemigrations inventory`, `migrate`.
 
@@ -472,7 +488,7 @@ PostgreSQL:
 
 ## Модуль T2.1 — тестирование ORM
 
-Файл **`tests/test_device_model.py`** — единый контур регрессии модели и (расширенно) **транзакций БД**.
+Файлы **`tests/test_device_model.py`** и **`tests/test_normalization.py`** — регрессия домена D2, **транзакций** и **нормализации** (ORM + SQL/triggers, dual-engine).
 
 ### Уровни тестов
 
@@ -494,17 +510,55 @@ PostgreSQL:
 | **DeviceAtomicSavepointTest** | вложенные `atomic`, откат savepoint |
 | **Serialization retry** | `SerializationFailure`, декоратор retry — Postgres |
 
-Тесты с `skipTest("Requires PostgreSQL …")` при `DB_ENGINE=sqlite` **пропускаются** (~15); на Postgres их нужно гонять отдельным прогоном (модуль S1).
+**Dual-engine:** тесты с `skipTest` при «чужом» движке — **намеренно**. Цель — **398 OK** на каждом `DB_ENGINE`, не ноль skip на одном движке.
+
+| `DB_ENGINE` | Ожидание (2026-11-30) |
+|-------------|------------------------|
+| `sqlite` | 398 OK, **skipped=46** (PostgreSQL-only) |
+| `postgresql` | 398 OK, **skipped=36** (SQLite-only) |
 
 ### Согласованность с T1
 
-Полный локальный прогон:
+Минимальный пакет HTTP (без полного D2):
 
 ```bash
-python manage.py test tests.test_device_model tests.test_routing tests.test_health -v 2
+python manage.py test tests.test_health tests.test_routing -v 2
 ```
 
-Ожидание на SQLite: **65 тестов**, OK, часть skipped.
+Полный suite — `python manage.py test -v 2` (см. S1).
+
+---
+
+## Модуль S1 — PostgreSQL и SQL ↔ ORM
+
+### Цель модуля
+
+Закрепить **производственный профиль** персистентности: реальный PostgreSQL, ручной SQL, соответствие **SQL ↔ Django ORM**, транзакции и блокировки, объекты БД из миграций (`normalize_text`, триггеры).
+
+### Артефакты
+
+| Артефакт | Назначение |
+|----------|------------|
+| `docs/SQL.md` (+ EN, PL) | SELECT/JOIN/GROUP BY, транзакции, `DeviceCounter`, нормализация, матрица тестов |
+| `.env` + `DB_ENGINE=postgresql` | подключение к Postgres |
+| Два стабильных прогона `manage.py test` | acceptance S1 |
+
+### Настройка Postgres (кратко)
+
+1. Создать роль/БД (пример имён — в `.env.example`).
+2. В `.env`: `DB_ENGINE=postgresql`, заполнить `DB_*`.
+3. `python manage.py migrate`
+4. `python manage.py test -v 2` — ожидание **398 OK**, **skipped=36**.
+
+Учебный конспект с примерами запросов: **[docs/SQL.md](docs/SQL.md)**.
+
+### DoD модуля S1 (репозиторий)
+
+- Документация SQL на трёх языках;
+- зелёный полный test suite на SQLite и PostgreSQL;
+- README/PLAN отражают dual-engine skip-стратегию.
+
+**Следующий модуль Block A:** **T2.2** (pytest-django) — по плану перед D3.
 
 ---
 
@@ -513,10 +567,11 @@ python manage.py test tests.test_device_model tests.test_routing tests.test_heal
 | Команда | Назначение |
 |---------|------------|
 | `python manage.py check` | системные проверки конфигурации |
-| `python manage.py test` | весь набор Django-test |
-| `python manage.py test tests.test_device_model tests.test_routing tests.test_health -v 2` | HTTP + маршрутизация + ORM |
-| `python manage.py test tests.test_device_model -v 2` | только D2/T2 (58+ тестов; PG-only — skip на sqlite) |
-| `python manage.py show_urls` | *(при установке django-extensions)* обзор маршрутов — опционально |
+| `python manage.py test -v 2` | **полный** набор (398; skip зависит от `DB_ENGINE`) |
+| `python manage.py test tests.test_health tests.test_routing -v 2` | только D1 / T1 |
+| `python manage.py test tests.test_device_model -v 2` | домен Device + транзакции |
+| `python manage.py test tests.test_normalization -v 2` | нормализация (dual-engine) |
+| `python manage.py dbshell` | psql / sqlite3 для ручного SQL (S1) |
 
 ---
 
@@ -535,8 +590,9 @@ python manage.py test tests.test_device_model tests.test_routing tests.test_heal
 | D1.2 | `load_dotenv`, `SECRET_KEY` / `DEBUG` / `ALLOWED_HOSTS` из env |
 | D1.3 | `version/`, `reverse`, `resolve`, 404 |
 | T1 | `tests/test_health.py`, `tests/test_routing.py` |
-| D2 | app `inventory`, `Device`, миграции, `DB_ENGINE`, автоген `device_id` |
-| T2.1 | `tests/test_device_model.py` (ORM + транзакции; PG-расширение) |
+| D2 | `inventory` (полный домен), `core` (нормализация), миграции `0001`–`0005`, `DB_ENGINE` |
+| T2.1 | `test_device_model.py`, `test_normalization.py` (398 тестов, dual-engine skip) |
+| **S1** | `docs/SQL.*`, Postgres acceptance (**398 OK**, skipped=36 на PG) |
 
 ---
 
@@ -544,7 +600,7 @@ python manage.py test tests.test_device_model tests.test_routing tests.test_heal
 
 | Этап | Содержание |
 |------|------------|
-| S1 | PostgreSQL, `docs/SQL.md`, зелёный прогон PG-only тестов без skip |
+| T2.2 | pytest-django (завершение Block A) |
 | API | DRF ViewSets, аутентификация, фильтрация (D3–D5) |
 | Домен | heartbeat, DFU — паритет с `device_lab` |
 | Качество | pytest-django, покрытие API, Allure |

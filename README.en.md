@@ -47,8 +47,9 @@ This document is both a **runbook** (commands, layout, tests) and a **technical 
 | [D1.2 — config](#module-d12--configuration-12-factor) | `.env`, secrets | `config/settings.py` |
 | [D1.3 — routing](#module-d13--named-routes) | `reverse`, `resolve` | `tests/test_routing.py` |
 | [Database](#database-configuration-db_engine) | `DB_ENGINE` | `.env.example` |
-| [D2 — Device ORM](#module-d2--orm-and-device-model) | model, migrations | `inventory/models.py` |
-| [T2 — ORM tests](#module-t21--orm-testing) | `TestCase`, transactions | `tests/test_device_model.py` |
+| [D2 — domain ORM](#module-d2--orm-and-device-model) | models, migrations, normalization | `inventory/`, `core/` |
+| [T2 — ORM tests](#module-t21--orm-testing) | dual-engine suite | `test_device_model.py`, `test_normalization.py` |
+| [S1 — PostgreSQL](#module-s1--postgresql-and-sql--orm) | SQL ↔ ORM, acceptance | `docs/SQL.en.md` |
 
 ### Table of contents
 
@@ -64,9 +65,10 @@ This document is both a **runbook** (commands, layout, tests) and a **technical 
 10. [Database configuration](#database-configuration-db_engine)
 11. [Module D2 — ORM and Device](#module-d2--orm-and-device-model)
 12. [Module T2.1 — ORM testing](#module-t21--orm-testing)
-13. [Test commands](#test-commands)
-14. [Curriculum status](#curriculum-status)
-15. [Next steps](#next-steps)
+13. [Module S1 — PostgreSQL and SQL ↔ ORM](#module-s1--postgresql-and-sql--orm)
+14. [Test commands](#test-commands)
+15. [Curriculum status](#curriculum-status)
+16. [Next steps](#next-steps)
 
 ---
 
@@ -91,16 +93,18 @@ Smoke HTTP:
 curl -s http://127.0.0.1:8000/health/ | head
 ```
 
-Regression (HTTP + routing + ORM on SQLite):
+Full Django test suite (SQLite dev profile):
 
 ```bash
-python manage.py test tests.test_device_model tests.test_routing tests.test_health -v 2
+python manage.py test -v 2
 ```
+
+Expect **398** tests, **OK**, **skipped=46** (PostgreSQL-only). On PostgreSQL: **skipped=36** (SQLite-only) — see [module S1](#module-s1--postgresql-and-sql--orm).
 
 ORM smoke in shell:
 
 ```bash
-python manage.py shell -c "from inventory.models import Device; d=Device.objects.create(); print(d.device_id, d.state)"
+python manage.py shell -c "from inventory.models import Device; d=Device.objects.create(category=category); print(d.device_id, d.state)"
 ```
 
 The project **refuses to start** without `DJANGO_SECRET_KEY` or valid `DB_ENGINE` (`ValueError` in settings) by design.
@@ -252,9 +256,11 @@ SQLite options in settings:
 **`psycopg`** v3 is listed in `requirements.txt`.
 
 ```bash
-python manage.py migrate
+python manage.py migrate    # inventory.0001 … 0005
 python manage.py dbshell
 ```
+
+SQL study guide (SELECT/JOIN, transactions, dual-engine tests): **[docs/SQL.en.md](docs/SQL.en.md)**.
 
 ---
 
@@ -279,7 +285,9 @@ Persist the **device inventory** domain: schema, migrations, ORM, field alignmen
 |-------|-----|-----------|
 | `device_id` | `CharField`, **PK**, `editable=False` | e.g. `device-001` |
 | `firmware_version` | default `"1.0.0"` | matches mock |
-| `state` | choices | `online`, `offline`, `dfu_in_progress` |
+| `category` | FK → `Category` | required |
+| `manufacturer` | FK → `Manufacturer`, nullable | optional |
+| `state` | choices | `online`, `offline`, `dfu_in_progress`, `under_maintenance`, `retired` |
 | `last_seen_at` | nullable `DateTimeField` | `None` until heartbeat (D5) |
 | `created_at` / `updated_at` | auto timestamps | audit |
 
@@ -294,7 +302,7 @@ Inside **`transaction.atomic()`**:
 - **SQLite:** `max(numeric suffix) + 1`, dynamic zero-padding;
 - **PostgreSQL:** `DeviceCounter` row pk=1 with **`select_for_update()`**.
 
-Migrations: `0001_initial`, `0002_create_device_counter` (data), `0003_alter_device_options`.
+Migrations: `0001_initial` (full domain), `0002_create_device_counter`, `0003`–`0005` (PostgreSQL `normalize_text` + triggers). SQLite normalization: `core/sqlite_*.py`.
 
 ### D2 definition of done
 
@@ -307,7 +315,7 @@ Migrations: `0001_initial`, `0002_create_device_counter` (data), `0003_alter_dev
 
 ## Module T2.1 — ORM testing
 
-File: **`tests/test_device_model.py`**.
+Files: **`tests/test_device_model.py`**, **`tests/test_normalization.py`** (398 tests, dual-engine skips).
 
 | Base class | Use in this repo |
 |------------|------------------|
@@ -322,15 +330,32 @@ File: **`tests/test_device_model.py`**.
 - **DeviceConcurrencyTest** — parallel `create()` on SQLite;
 - **DeviceIsolationTest**, **SkipLocked**, **Deadlock**, serialization retry — **PostgreSQL only** (`skipTest` when `connection.vendor != "postgresql"`).
 
-On SQLite expect **~65 tests** total with health/routing: OK with **~15 skipped**.
+| `DB_ENGINE` | Expected (2026-11-30) |
+|-------------|------------------------|
+| `sqlite` | 398 OK, **skipped=46** |
+| `postgresql` | 398 OK, **skipped=36** |
 
-Full regression:
+HTTP-only slice:
 
 ```bash
-python manage.py test tests.test_device_model tests.test_routing tests.test_health -v 2
+python manage.py test tests.test_health tests.test_routing -v 2
 ```
 
-Run without skips: set `DB_ENGINE=postgresql` and apply migrations to a real Postgres instance (module S1).
+---
+
+## Module S1 — PostgreSQL and SQL ↔ ORM
+
+**Goal:** production-style persistence — real Postgres, hand-written SQL mapped to ORM, transactions/locking, DB objects from migrations.
+
+| Deliverable | Role |
+|-------------|------|
+| `docs/SQL.en.md` (+ RU, PL) | SELECT/JOIN/GROUP BY, `DeviceCounter`, normalization, test matrix |
+| `DB_ENGINE=postgresql` | run full suite on Postgres |
+| Two stable green `manage.py test` runs | S1 acceptance (recorded 2026-11-30) |
+
+Setup: fill `DB_*` in `.env`, `migrate`, then `python manage.py test -v 2`. Details: **[docs/SQL.en.md](docs/SQL.en.md)**.
+
+**Next in Block A:** T2.2 (pytest-django) before D3.
 
 ---
 
@@ -339,9 +364,11 @@ Run without skips: set `DB_ENGINE=postgresql` and apply migrations to a real Pos
 | Command | Purpose |
 |---------|---------|
 | `python manage.py check` | system checks |
-| `python manage.py test` | all Django tests |
-| `python manage.py test tests.test_device_model tests.test_routing tests.test_health -v 2` | main regression bundle |
-| `python manage.py test tests.test_device_model -v 2` | D2/T2 only |
+| `python manage.py test -v 2` | full suite (398; skips depend on engine) |
+| `python manage.py test tests.test_health tests.test_routing -v 2` | D1 only |
+| `python manage.py test tests.test_device_model -v 2` | domain + transactions |
+| `python manage.py test tests.test_normalization -v 2` | normalization stack |
+| `python manage.py dbshell` | manual SQL (S1) |
 
 ---
 
@@ -356,8 +383,9 @@ Sequence: **D0** → **D1/T1** → **D2/T2** → **S1** → **D3–D5B** → **T
 | D1.2 | env-driven settings |
 | D1.3 | `/version/`, `test_routing` |
 | T1 | `test_health` |
-| **D2** | `inventory`, `Device`, migrations, `DB_ENGINE` |
-| **T2.1** | `test_device_model.py` |
+| **D2** | full `inventory` domain, `core` normalization, migrations `0001`–`0005` |
+| **T2.1** | `test_device_model.py`, `test_normalization.py` |
+| **S1** | `docs/SQL.*`, Postgres acceptance (398 OK, skipped=36) |
 
 ---
 
@@ -365,7 +393,7 @@ Sequence: **D0** → **D1/T1** → **D2/T2** → **S1** → **D3–D5B** → **T
 
 | Stage | Content |
 |-------|---------|
-| S1 | PostgreSQL ops, `docs/SQL.md`, green PG-only tests |
+| T2.2 | pytest-django (close Block A) |
 | D3–D5 | DRF, auth, inventory HTTP API |
 | D5B | traceability to `device_lab` routes and 409 transitions |
 | T6 | httpx + Pydantic + Allure |

@@ -2,7 +2,7 @@
 
 **RU** · [EN](PLAN.en.md) · [PL](PLAN.pl.md)
 
-**Версия:** 2026-11-11  
+**Версия:** 2026-11-30  
 **Репозиторий-кейс:** https://github.com/ANDRZEJSZAMBORSKI/device_inventory_api  
 **Предшествующий практикум:** https://github.com/ANDRZEJSZAMBORSKI/hp-qa-junior-prep (`device_lab`)
 
@@ -130,7 +130,9 @@
 
 ### S1 — PostgreSQL
 
-Переключение `DATABASES`, документ `docs/SQL.md`: SELECT/JOIN/GROUP BY, пары с ORM, транзакции.
+Переключение `DATABASES`, документ **`docs/SQL.md`** (+ EN, PL): SELECT/JOIN/GROUP BY, пары с ORM, транзакции, `DeviceCounter`, `normalize_text`, dual-engine матрица тестов (398 OK; skip 46 sqlite / 36 postgresql).
+
+**Реализовано в репозитории:** да (документация S1, два стабильных прогона Postgres). **Следующий в Block II:** T2.2 pytest-django.
 
 ---
 
@@ -223,9 +225,10 @@ GitHub Actions: установка deps, БД, `migrate`, `pytest`, артефа
 | http-d1 | D1/T1: `core`, `/health/`, `tests/test_health.py` |
 | config-d1.2 | `load_dotenv`, env-driven `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` |
 | routing-d1.3 | `version`, `reverse`/`resolve`, `test_routing` |
-| orm-d2 | `inventory`, `Device`, migrations, `DB_ENGINE` |
-| orm-t2.1 | `test_device_model`, sqlite regression + PG skips |
-| *planned* | S1 Postgres, D3 DRF, … |
+| orm-d2 | `inventory` (полный домен), `core` нормализация, migrations `0001`–`0005`, `DB_ENGINE` |
+| orm-t2.1 | `test_device_model`, `test_normalization` (398 tests) |
+| s1-postgres | `docs/SQL.*`, Postgres acceptance |
+| *planned* | T2.2 pytest-django, D3 DRF, … |
 
 ---
 
