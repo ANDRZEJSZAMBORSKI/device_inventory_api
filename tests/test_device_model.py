@@ -5452,6 +5452,96 @@ class FirmwareUpdateModelTest(TestCase):
         self.assertEqual(FirmwareUpdate._meta.verbose_name_plural, "FirmwareUpdates")
         self.assertEqual(FirmwareUpdate._meta.db_table, "inventory_firmwareupdate")
 
+    def test_device_cannot_have_two_in_progress_firmware_updates(self):
+        FirmwareUpdate.objects.create(
+            device=self.device,
+            current_version="1.0.0",
+            target_version="2.0.0",
+            status=FirmwareUpdateStatus.IN_PROGRESS,
+            started_at=t_zone.now(),
+        )
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                FirmwareUpdate.objects.create(
+                    device=self.device,
+                    current_version="2.0.0",
+                    target_version="3.0.0",
+                    status=FirmwareUpdateStatus.IN_PROGRESS,
+                    started_at=t_zone.now(),
+                )
+
+    def test_device_can_have_multiple_pending_firmware_updates(self):
+        update_1 = FirmwareUpdate.objects.create(
+            device=self.device,
+            current_version="1.0.0",
+            target_version="2.0.0",
+            status=FirmwareUpdateStatus.PENDING,
+        )
+
+        update_2 = FirmwareUpdate.objects.create(
+            device=self.device,
+            current_version="2.0.0",
+            target_version="3.0.0",
+            status=FirmwareUpdateStatus.PENDING,
+        )
+
+        self.assertEqual(
+            FirmwareUpdate.objects.filter(
+                device=self.device,
+                status=FirmwareUpdateStatus.PENDING,
+            ).count(),
+            2,
+        )
+
+    def test_different_devices_can_have_in_progress_firmware_updates(self):
+        device_2 = Device.objects.create(category=self.category)
+
+        update_1 = FirmwareUpdate.objects.create(
+            device=self.device,
+            current_version="1.0.0",
+            target_version="2.0.0",
+            status=FirmwareUpdateStatus.IN_PROGRESS,
+            started_at=t_zone.now(),
+        )
+
+        update_2 = FirmwareUpdate.objects.create(
+            device=device_2,
+            current_version="1.0.0",
+            target_version="2.0.0",
+            status=FirmwareUpdateStatus.IN_PROGRESS,
+            started_at=t_zone.now(),
+        )
+
+        self.assertEqual(update_1.status, FirmwareUpdateStatus.IN_PROGRESS)
+        self.assertEqual(update_2.status, FirmwareUpdateStatus.IN_PROGRESS)
+
+    def test_device_can_have_new_in_progress_update_after_previous_completed(self):
+        update_1 = FirmwareUpdate.objects.create(
+            device=self.device,
+            current_version="1.0.0",
+            target_version="2.0.0",
+            status=FirmwareUpdateStatus.IN_PROGRESS,
+            started_at=t_zone.now(),
+        )
+
+        completed_at = t_zone.now() + timedelta(minutes=10)
+
+        FirmwareUpdate.objects.filter(pk=update_1.pk).update(
+            status=FirmwareUpdateStatus.COMPLETED,
+            completed_at=completed_at,
+        )
+
+        update_2 = FirmwareUpdate.objects.create(
+            device=self.device,
+            current_version="2.0.0",
+            target_version="3.0.0",
+            status=FirmwareUpdateStatus.IN_PROGRESS,
+            started_at=t_zone.now(),
+        )
+
+        self.assertEqual(update_2.status, FirmwareUpdateStatus.IN_PROGRESS)
+
 class MaintenanceModelTest(TestCase):
 
     def setUp(self):

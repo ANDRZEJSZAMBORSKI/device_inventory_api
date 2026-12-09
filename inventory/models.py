@@ -545,6 +545,11 @@ Completed at: {self.completed_at}
                                                     ),
                                 name="firmware_target_version_not_blank",
                                                 ),
+                        models.UniqueConstraint(
+                                                fields=["device"],
+                                                condition=Q(status="in_progress"),
+                                                name="unique_in_progress_firmware_update_per_device",
+                                            ),
                         ]
 
 class MaintenanceType(models.TextChoices):
