@@ -8,6 +8,28 @@
 
 ---
 
+## 0. Repository status (portfolio, 2026-12-09)
+
+| Module | Status |
+|--------|--------|
+| D0, D1, D1.2, D1.3, T1 | implemented |
+| D2 (`inventory` + `core`) | implemented, migrations **0001–0006** |
+| T2.1 | implemented (398 OK slice, dual-engine skips) |
+| S1 | implemented (`docs/SQL.*`) |
+| **T2.2** | **implemented** (manual factories, dual-runner suites) |
+| D3–D6 | planned |
+
+**Block A closed.** Next: **D3** (DRF).
+
+| Runner | PostgreSQL | SQLite |
+|--------|------------|--------|
+| `pytest tests/` | 1223 passed, 44 skipped | 1213 passed, 54 skipped |
+| `manage.py test` | 821 OK, 40 skipped | 821 OK, 50 skipped |
+
+Commits: `0ba475a`, `1bd36d1`, `18ee7c0`.
+
+---
+
 ## 1. Program objectives
 
 Develop a complete Django web service lifecycle:
@@ -50,7 +72,7 @@ Python 3.11+, virtual environments, Git, HTTP/JSON, SQL basics, pytest and HTTP 
 | Block | Modules | Topics |
 |-------|---------|--------|
 | **I** | D0, D1, T1 | Tooling, HTTP, Client tests |
-| **II** | D2, T2, S1 | ORM, pytest-django, PostgreSQL |
+| **II** | D2, T2.1, S1, **T2.2** | ORM, PostgreSQL, pytest-django, factories |
 | **III** | D3–D5B, T3–T5 | DRF, auth, Inventory domain |
 | **IV** | T6 | httpx, Pydantic, Allure |
 | **V** | D6, T6b | Docker Compose, GitHub Actions |
@@ -87,7 +109,14 @@ MTV, `HttpRequest`, `JsonResponse`, nested urlconf. Lab: `core` app, `/health/` 
 
 ### D2 — Device ORM
 
-App `inventory`, `Device` model, migrations, `DB_ENGINE` (sqlite/postgresql), auto `device_id`, `DeviceCounter` on Postgres. **Status: implemented.**
+App `inventory`, full domain, migrations **`0001`–`0006`**, `DB_ENGINE` (sqlite/postgresql), auto `device_id`, `DeviceCounter` on Postgres, partial unique DFU rule (`0006`). **Status: implemented.**
+
+| Migration | Purpose |
+|-----------|---------|
+| `0001_initial` | full domain + `DeviceCounter` |
+| `0002_create_device_counter` | seed counter row |
+| `0003`–`0005` | PostgreSQL `normalize_text` + triggers |
+| `0006_firmwareupdate_unique_in_progress_firmware_update_per_device` | one `in_progress` FW per `device` |
 
 ### T2 — Model tests
 
@@ -95,7 +124,7 @@ App `inventory`, `Device` model, migrations, `DB_ENGINE` (sqlite/postgresql), au
 
 ### T2.2 — pytest-django and data factories
 
-Manual `BaseFactory` classes (`create`, `create_batch`), nested factories for FKs, `tests/conftest.py` (`factories`, `api_client`), `requirements-dev.txt`, `pytest.ini`. Regression via **pytest** and **`manage.py test`** on SQLite and PostgreSQL.
+Manual `BaseFactory` classes (`create`, `create_batch`), nested factories for FKs, `tests/conftest.py` (`factories`, `api_client`), `requirements-dev.txt` (includes **factory-boy** for the next milestone), `pytest.ini`. **Intentional duplicate** suites: `test_factories.py` (pytest) and `test_factories_django.py` (`TestCase`). Regression via **pytest** and **`manage.py test`** on SQLite and PostgreSQL.
 
 **Acceptance matrix (repository, 2026-12-09):**
 
@@ -168,7 +197,7 @@ Django 5.2, DRF, PostgreSQL docs, OWASP API Security (auth module).
 | http-d1 | D1/T1 `core`, `/health/`, tests |
 | config-d1.2 | dotenv, env `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` |
 | routing-d1.3 | named URLs, test_routing |
-| orm-d2 | full inventory domain, core normalization, migrations 0001–0005 |
+| orm-d2 | full inventory domain, core normalization, migrations 0001–0006 |
 | orm-t2.1 | test_device_model, test_normalization (398 slice) |
 | s1-postgres | docs/SQL.*, Postgres acceptance |
 | t2.2-factories-pytest | tests/factories/, pytest-django, dual-runner matrix (2026-12-09) |

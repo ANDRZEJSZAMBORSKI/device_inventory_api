@@ -45,7 +45,7 @@ python manage.py migrate
 python manage.py dbshell    # psql when using postgresql
 ```
 
-`manage.py test` creates `test_<DB_NAME>`, applies migrations `inventory.0001`–`0005`, then destroys the database — dev data stays untouched.
+`manage.py test` creates `test_<DB_NAME>`, applies migrations `inventory.0001`–`0006`, then destroys the database — dev data stays untouched.
 
 ---
 
@@ -206,7 +206,9 @@ SELECT normalize_text('  Foo   Bar  ');
 | `0001_initial` | full domain schema |
 | `0002_create_device_counter` | seed counter row |
 | `0003_create_normalize_text_function` | SQL function |
-| `0004` / `0005` | trigger rollout per model |
+| `0004_normalize_text_trigger` | triggers on first table set |
+| `0005_normalize_text_trigger_all_models` | triggers on remaining `inventory` models |
+| `0006_firmwareupdate_unique_in_progress_firmware_update_per_device` | partial unique index: one `in_progress` `FirmwareUpdate` per `device` |
 
 Inspect: `\df normalize_text` in psql after `migrate`.
 
@@ -214,8 +216,12 @@ Inspect: `\df normalize_text` in psql after `migrate`.
 
 ## 10. Dual-engine test matrix
 
+Set `DB_ENGINE` in `.env` before each run.
+
+### T2.1 / S1 slice (ORM + normalization only)
+
 ```bash
-python manage.py test -v 2
+python manage.py test tests.test_device_model tests.test_normalization -v 2
 ```
 
 Recorded acceptance (2026-11-30):
@@ -225,13 +231,29 @@ Recorded acceptance (2026-11-30):
 | `sqlite` | **398 OK** | **46** | PostgreSQL-only tests skipped |
 | `postgresql` | **398 OK** (two stable runs) | **36** | SQLite-only tests skipped |
 
-**S1 goal:** green full suite on **each** engine with intentional PG-only / SQLite-only splits — not zero skips on a single engine.
+### Full repository suite (after T2.2, 2026-12-09)
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+python manage.py test -v 2
+pytest tests/ -v --tb=short
+```
+
+| Runner | PostgreSQL | SQLite |
+|--------|------------|--------|
+| `manage.py test` | 821 OK, 40 skipped | 821 OK, 50 skipped |
+| `pytest tests/` | 1223 passed, 44 skipped | 1213 passed, 54 skipped |
+
+Portfolio summary: [README.en.md](../README.en.md#repository-snapshot-portfolio).
+
+**S1 goal:** green suite on **each** engine with intentional PG-only / SQLite-only splits — not zero skips on a single engine.
 
 | File | Scope |
 |------|--------|
 | `tests/test_health.py`, `test_routing.py` | D1 |
 | `tests/test_device_model.py` | D2 domain + transactions |
 | `tests/test_normalization.py` | normalization stack |
+| `tests/test_factories.py`, `test_factories_django.py` | T2.2 factories (pytest + `TestCase`, intentional duplicate) |
 
 ---
 

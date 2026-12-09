@@ -8,6 +8,30 @@
 
 Dokument: **instrukcja eksploatacji** oraz **podręcznik** architektury Django powiązany z kodem. Języki: [RU](README.md), [EN](README.en.md), **PL** (ten plik). Program kursu: [docs/PLAN.pl.md](docs/PLAN.pl.md).
 
+## Migawka repozytorium (portfolio)
+
+**Rewizja:** 2026-12-09 · **Block A:** zamknięty · **Następny krok:** **D3** (DRF)
+
+| Obszar | Zrealizowane na `main` |
+|--------|------------------------|
+| **HTTP (D1, T1)** | `core/`, `/health/`, `/version/`, testy `Client` |
+| **Konfiguracja** | `.env`, sekrety, nazwane trasy `reverse` / `resolve` |
+| **Domena (D2)** | app `inventory` (pełny model), `core` — normalizacja |
+| **Migracje** | **0001–0006** (m.in. `normalize_text` na Postgres, reguła DFU `in_progress`) |
+| **T2.1 + S1** | `test_device_model`, `test_normalization`, `docs/SQL.pl.md` (+ RU, EN) |
+| **T2.2** | `tests/factories/` (`BaseFactory`), pytest + **celowe** duble `test_factories.py` / `test_factories_django.py`; **factory-boy** w `requirements-dev.txt` (kolejny etap) |
+
+### Regresja (2026-12-09; ustaw `DB_ENGINE` w `.env`)
+
+| Runner | PostgreSQL | SQLite |
+|--------|------------|--------|
+| `pytest tests/` | **1223** passed, 44 skipped | **1213** passed, 54 skipped |
+| `manage.py test` | **821** OK, 40 skipped | **821** OK, 50 skipped |
+
+Wycinek T2.1: **398 OK**, skip **46** / **36**. Commity: `0ba475a`, `1bd36d1`, `18ee7c0`.
+
+---
+
 ### Cel systemu
 
 | Warstwa | Odpowiedzialność |
@@ -40,27 +64,29 @@ Python ≥ 3.11, Django 5.2.x, Git. PostgreSQL opcjonalnie (`DB_ENGINE=postgresq
 | [T2 — testy ORM](#moduł-t21--testowanie-orm) | dual-engine | `test_device_model.py`, `test_normalization.py` |
 | [S1 — PostgreSQL](#moduł-s1--postgresql-i-sql--orm) | SQL ↔ ORM | `docs/SQL.pl.md` |
 | [T2.2 — pytest i fabryki](#moduł-t22--pytest-django-i-fabryki-danych) | pytest-django, fixtures | `tests/factories/` |
+| [Migawka repozytorium](#migawka-repozytorium-portfolio) | status Block A, macierz testów | — |
 | [Baza danych](#konfiguracja-bazy-db_engine) | `DB_ENGINE` | `.env.example` |
 
 ### Spis treści
 
-1. [Szybki start](#szybki-start)
-2. [Struktura repozytorium](#struktura-repozytorium)
-3. [Moduł D1 — HTTP i MTV](#moduł-d1--http-i-mtv)
-4. [Kontrakt GET /health/](#kontrakt-get-health)
-5. [Routing](#routing)
-6. [django.test.Client](#djangotestclient)
-7. [Moduł D1.2 — konfiguracja](#moduł-d12--konfiguracja-12-factor)
-8. [Moduł D1.3 — nazwane trasy](#moduł-d13--nazwane-trasy)
-9. [Kontrakt GET /version/](#kontrakt-get-version)
-10. [Konfiguracja bazy](#konfiguracja-bazy-db_engine)
-11. [Moduł D2 — ORM i model Device](#moduł-d2--orm-i-model-device)
-12. [Moduł T2.1 — testowanie ORM](#moduł-t21--testowanie-orm)
-13. [Moduł S1 — PostgreSQL i SQL ↔ ORM](#moduł-s1--postgresql-i-sql--orm)
-14. [Moduł T2.2 — pytest-django i fabryki danych](#moduł-t22--pytest-django-i-fabryki-danych)
-15. [Polecenia testów](#polecenia-testów)
-16. [Status programu](#status-programu-nauczania)
-17. [Kolejne kroki](#kolejne-kroki)
+1. [Migawka repozytorium (portfolio)](#migawka-repozytorium-portfolio)
+2. [Szybki start](#szybki-start)
+3. [Struktura repozytorium](#struktura-repozytorium)
+4. [Moduł D1 — HTTP i MTV](#moduł-d1--http-i-mtv)
+5. [Kontrakt GET /health/](#kontrakt-get-health)
+6. [Routing](#routing)
+7. [django.test.Client](#djangotestclient)
+8. [Moduł D1.2 — konfiguracja](#moduł-d12--konfiguracja-12-factor)
+9. [Moduł D1.3 — nazwane trasy](#moduł-d13--nazwane-trasy)
+10. [Kontrakt GET /version/](#kontrakt-get-version)
+11. [Konfiguracja bazy](#konfiguracja-bazy-db_engine)
+12. [Moduł D2 — ORM i model Device](#moduł-d2--orm-i-model-device)
+13. [Moduł T2.1 — testowanie ORM](#moduł-t21--testowanie-orm)
+14. [Moduł S1 — PostgreSQL i SQL ↔ ORM](#moduł-s1--postgresql-i-sql--orm)
+15. [Moduł T2.2 — pytest-django i fabryki danych](#moduł-t22--pytest-django-i-fabryki-danych)
+16. [Polecenia testów](#polecenia-testów)
+17. [Status programu](#status-programu-nauczania)
+18. [Kolejne kroki](#kolejne-kroki)
 
 ---
 
@@ -106,7 +132,7 @@ Bez `DJANGO_SECRET_KEY` lub poprawnego `DB_ENGINE` start się nie powiedzie (`Va
 ```text
 config/       — ustawienia projektu
 core/         — HTTP; BaseModel; normalizacja (ścieżka SQLite)
-inventory/    — pełna domena; migracje 0001–0005
+inventory/    — pełna domena; migracje 0001–0006
 tests/        — health, routing, device_model, normalization,
                 factories/, conftest.py, test_factories*.py (T2.2)
 requirements-dev.txt, pytest.ini
@@ -165,7 +191,7 @@ Zmienne Postgres: `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` (pat
 SQLite: `transaction_mode: IMMEDIATE`, osobna baza testowa `TEST.NAME`. Zależność **`psycopg`** w `requirements.txt`.
 
 ```bash
-python manage.py migrate    # 0001 … 0005
+python manage.py migrate    # 0001 … 0006
 python manage.py dbshell
 ```
 
@@ -209,7 +235,18 @@ W **`transaction.atomic()`**:
 - **SQLite:** maks. numer + 1;
 - **PostgreSQL:** `DeviceCounter` + `select_for_update`.
 
-Migracje: `0001` (pełna domena), `0002` (licznik), `0003`–`0005` (PostgreSQL: `normalize_text` + triggery). SQLite: `core/sqlite_*.py`.
+### Migracje
+
+| Plik | Zawartość |
+|------|-----------|
+| `0001_initial` | pełna domena (`Device`, słowniki, operacje, historia) + `DeviceCounter` |
+| `0002_create_device_counter` | `RunPython`: seed `DeviceCounter` pk=1 |
+| `0003_create_normalize_text_function` | PostgreSQL: funkcja `normalize_text(TEXT)` |
+| `0004_normalize_text_trigger` | PostgreSQL: triggery normalizacji (pierwszy zestaw tabel) |
+| `0005_normalize_text_trigger_all_models` | PostgreSQL: triggery na pozostałych modelach `inventory` |
+| `0006_firmwareupdate_unique_in_progress_firmware_update_per_device` | częściowy indeks unikalny: co najwyżej jeden `FirmwareUpdate` `in_progress` na `device` (SQLite i PostgreSQL) |
+
+Na **SQLite** normalizacja w bazie: `core/sqlite_*.py`, nie migracje `0003`–`0005`.
 
 ---
 
@@ -243,9 +280,20 @@ Akceptacja S1: dual-engine, wycinek 398 OK. Moduł **T2.2** zamyka **Block A** (
 
 ## Moduł T2.2 — pytest-django i fabryki danych
 
-**Cel:** pytest-django obok `manage.py test`, ręczne fabryki (`BaseFactory`, `create_batch`), fixture `factories` w `tests/conftest.py`, regressja na SQLite i PostgreSQL.
+**Cel:** pytest-django obok `manage.py test`, fabryki danych dla `inventory`, regressja na SQLite i PostgreSQL.
 
-**Artefakty:** `requirements-dev.txt`, `pytest.ini`, `tests/factories/*_factory.py` (11 modeli domeny), `tests/test_factories.py`, `tests/test_factories_django.py`.
+- **Teraz:** ręczne **`BaseFactory`** (`create`, `create_batch`).
+- **Potem:** **factory-boy** w `requirements-dev.txt` — osobny etap kursu.
+- **Dydaktyka:** te same scenariusze w **pytest** i **`TestCase`** — dwa pliki testów (zamierzone duble).
+
+| Artefakt | Rola |
+|----------|------|
+| `requirements-dev.txt` | `pytest`, `pytest-django`, `factory-boy` |
+| `inventory/migrations/0006_…` | jeden `in_progress` FW na `device` |
+| `pytest.ini`, `tests/conftest.py` | konfiguracja pytest, fixture `factories` |
+| `tests/factories/*` | 11 modeli domeny |
+| `tests/test_factories.py` | pytest |
+| `tests/test_factories_django.py` | ten sam zestaw — Django runner |
 
 **Przykład — 50 urządzeń, jedna kategoria:**
 
@@ -268,7 +316,11 @@ Ustaw `DB_ENGINE` w `.env` przed każdym przebiegiem.
 | `pytest tests/` | 1223 passed, 44 skipped (~5:25) | 1213 passed, 54 skipped (~1:54) |
 | `manage.py test` | 821 OK, 40 skipped (~3:34) | 821 OK, 50 skipped (~1:06) |
 
-Różne liczby testów między runnerami są oczekiwane (subtests, dual-engine skip).
+| | `manage.py test` | `pytest` |
+|--|------------------|----------|
+| Pełny `tests/` (2026-12-09) | **821** | **1213–1223** |
+
+Różne liczby testów między runnerami są **zamierzone** (duble fabryk, subtests, dual-engine skip).
 
 **Block A zamknięty.** **Kolejny moduł:** **D3** (DRF).
 
@@ -296,7 +348,7 @@ Szczegóły: **[docs/PLAN.pl.md](docs/PLAN.pl.md)**.
 | Moduł | Artefakt |
 |-------|----------|
 | D0–D1.3, T1 | `core`, health, routing, config |
-| **D2** | pełna domena `inventory`, `core`, migracje 0001–0005 |
+| **D2** | pełna domena `inventory`, `core`, migracje 0001–0006 |
 | **T2.1** | `test_device_model`, `test_normalization` (wycinek 398) |
 | **S1** | `docs/SQL.*`, dual-engine |
 | **T2.2** | fabryki, pytest; macierz 2026-12-09 |

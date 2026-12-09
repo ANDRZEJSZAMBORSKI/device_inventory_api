@@ -41,7 +41,7 @@ python manage.py migrate
 python manage.py dbshell
 ```
 
-`manage.py test` tworzy `test_<DB_NAME>`, stosuje migracje `0001`–`0005`, po teście usuwa bazę.
+`manage.py test` tworzy `test_<DB_NAME>`, stosuje migracje `0001`–`0006`, po teście usuwa bazę.
 
 ---
 
@@ -190,7 +190,9 @@ SELECT normalize_text('  Foo   Bar  ');
 | `0001_initial` | pełny schemat |
 | `0002_create_device_counter` | seed licznika |
 | `0003` | funkcja SQL |
-| `0004`, `0005` | triggery na modelach |
+| `0004_normalize_text_trigger` | triggery (pierwszy zestaw tabel) |
+| `0005_normalize_text_trigger_all_models` | triggery na pozostałych modelach |
+| `0006_firmwareupdate_unique_in_progress_firmware_update_per_device` | jeden `in_progress` FW na `device` |
 
 Po `migrate`: `\df normalize_text` w psql.
 
@@ -198,8 +200,12 @@ Po `migrate`: `\df normalize_text` w psql.
 
 ## 10. Macierz testów (dwa silniki)
 
+Ustaw `DB_ENGINE` w `.env`.
+
+### Wycinek T2.1 / S1 (tylko ORM + normalizacja)
+
 ```bash
-python manage.py test -v 2
+python manage.py test tests.test_device_model tests.test_normalization -v 2
 ```
 
 Wynik akceptacyjny (2026-11-30):
@@ -209,6 +215,21 @@ Wynik akceptacyjny (2026-11-30):
 | `sqlite` | **398 OK** | **46** | testy tylko PostgreSQL |
 | `postgresql` | **398 OK** (dwa stabilne przebiegi) | **36** | testy tylko SQLite |
 
+### Pełny zestaw repozytorium (po T2.2, 2026-12-09)
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+python manage.py test -v 2
+pytest tests/ -v --tb=short
+```
+
+| Runner | PostgreSQL | SQLite |
+|--------|------------|--------|
+| `manage.py test` | 821 OK, 40 skipped | 821 OK, 50 skipped |
+| `pytest tests/` | 1223 passed, 44 skipped | 1213 passed, 54 skipped |
+
+Portfolio: [README.pl.md](../README.pl.md#migawka-repozytorium-portfolio).
+
 **Cel S1:** zielony pełny zestaw na **każdym** silniku ze świadomym podziałem PG-only / SQLite-only.
 
 | Plik | Zakres |
@@ -216,6 +237,7 @@ Wynik akceptacyjny (2026-11-30):
 | `test_health.py`, `test_routing.py` | D1 |
 | `test_device_model.py` | D2 + transakcje |
 | `test_normalization.py` | normalizacja |
+| `test_factories.py`, `test_factories_django.py` | T2.2 fabryki (duble runnerów) |
 
 ---
 

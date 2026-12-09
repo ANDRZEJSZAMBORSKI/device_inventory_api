@@ -8,6 +8,28 @@
 
 ---
 
+## 0. Статус репозитория (портфолио, 2026-12-09)
+
+| Модуль | Статус |
+|--------|--------|
+| D0, D1, D1.2, D1.3, T1 | реализовано |
+| D2 (полный домен `inventory` + `core`) | реализовано, миграции **0001–0006** |
+| T2.1 (`test_device_model`, `test_normalization`) | реализовано, срез **398 OK** / dual-engine skip |
+| S1 (PostgreSQL, `docs/SQL.*`) | реализовано |
+| **T2.2** (pytest-django, ручные фабрики, dual-runner) | **реализовано**, acceptance ниже |
+| D3–D6, T3–T6b | запланировано |
+
+**Block A закрыт.** Следующий модуль: **D3** (DRF).
+
+| Раннер | PostgreSQL | SQLite |
+|--------|------------|--------|
+| `pytest tests/` | 1223 passed, 44 skipped | 1213 passed, 54 skipped |
+| `manage.py test` | 821 OK, 40 skipped | 821 OK, 50 skipped |
+
+Коммиты-опоры: `0ba475a`, `1bd36d1`, `18ee7c0`.
+
+---
+
 ## 1. Цели программы
 
 По завершении программы участник владеет полным циклом разработки веб-сервиса на Django:
@@ -52,7 +74,7 @@
 | Блок | Модули | Содержание |
 |------|--------|------------|
 | **I** | D0, D1, T1 | Инфраструктура, HTTP, Client-тесты |
-| **II** | D2, T2, S1 | ORM, pytest-django, PostgreSQL |
+| **II** | D2, T2.1, S1, **T2.2** | ORM, PostgreSQL, pytest-django, фабрики |
 | **III** | D3–D5B, T3–T5 | DRF, auth, домен Inventory |
 | **IV** | T6 | httpx, Pydantic, Allure |
 | **V** | D6, T6b | Docker Compose, GitHub Actions |
@@ -107,7 +129,14 @@
 
 **Темы:** app `inventory`, `TextChoices`, PK `device_id`, автогенерация id, `DeviceCounter` (PostgreSQL), `DB_ENGINE`, миграции.
 
-**Практикум:** модель `Device`, `0001`–`0003`, переключатель sqlite/postgresql в `config/settings.py`, `.env.example`, `psycopg` в `requirements.txt`.
+**Практикум:** полный домен `inventory`, миграции **`0001`–`0006`**, переключатель sqlite/postgresql в `config/settings.py`, `.env.example`, `psycopg` в `requirements.txt`.
+
+| Миграция | Содержание |
+|----------|------------|
+| `0001_initial` | полная схема домена + `DeviceCounter` |
+| `0002_create_device_counter` | seed счётчика `DeviceCounter` |
+| `0003`–`0005` | PostgreSQL: `normalize_text` + триггеры |
+| `0006_firmwareupdate_unique_in_progress_firmware_update_per_device` | один `in_progress` FW на `device` (SQLite + PostgreSQL) |
 
 **Реализовано в репозитории:** да (`inventory/models.py`, миграции).
 
@@ -123,7 +152,7 @@
 
 **Темы:** `pytest` / `pytest-django`, `conftest.py`, ручные фабрики (`BaseFactory.create`, `create_batch`), вложенные фабрики для FK, два тестовых раннера.
 
-**Практикум:** `tests/factories/`, `tests/conftest.py`, `tests/test_factories.py`, `tests/test_factories_django.py`, `requirements-dev.txt`, `pytest.ini`.
+**Практикум:** `tests/factories/`, `tests/conftest.py`, `tests/test_factories.py`, `tests/test_factories_django.py` (**дублирование сценариев** pytest + `TestCase` — учебный приём), `requirements-dev.txt` (`pytest`, `pytest-django`, **factory-boy** для следующего этапа), `pytest.ini`.
 
 **Матрица acceptance (репозиторий, 2026-12-09):**
 
@@ -155,11 +184,12 @@
 
 | Артефакт | Назначение |
 |----------|------------|
-| `requirements-dev.txt`, `pytest.ini` | контур pytest-django |
+| `requirements-dev.txt`, `pytest.ini` | pytest-django; `factory-boy` закреплён на будущее |
 | `tests/factories/*` | фабрики домена inventory (11 моделей) |
 | `tests/conftest.py` | fixtures `factories`, `api_client` |
 | `tests/test_factories*.py` | регрессия фабрик (pytest + TestCase) |
-| `README*.md` | команды, примеры, матрица acceptance |
+| `inventory/migrations/0006_…` | один `in_progress` `FirmwareUpdate` на `device` (dual-engine) |
+| `README*.md` | команды, примеры, матрица acceptance, таблица миграций `0001`–`0006` |
 
 ---
 
@@ -252,7 +282,7 @@ GitHub Actions: установка deps, БД, `migrate`, `pytest`, артефа
 | http-d1 | D1/T1: `core`, `/health/`, `tests/test_health.py` |
 | config-d1.2 | `load_dotenv`, env-driven `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` |
 | routing-d1.3 | `version`, `reverse`/`resolve`, `test_routing` |
-| orm-d2 | `inventory` (полный домен), `core` нормализация, migrations `0001`–`0005`, `DB_ENGINE` |
+| orm-d2 | `inventory` (полный домен), `core` нормализация, migrations `0001`–`0006`, `DB_ENGINE` |
 | orm-t2.1 | `test_device_model`, `test_normalization` (срез 398 tests) |
 | s1-postgres | `docs/SQL.*`, Postgres acceptance |
 | t2.2-factories-pytest | `tests/factories/`, pytest-django, dual-runner matrix (2026-12-09) |

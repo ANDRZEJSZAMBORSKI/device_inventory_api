@@ -8,6 +8,32 @@
 
 This document is both a **runbook** (commands, layout, tests) and a **technical guide** to Django architecture tied to source files. Languages: [RU](README.md), **EN** (this file), [PL](README.pl.md). Full curriculum: [docs/PLAN.en.md](docs/PLAN.en.md).
 
+## Repository snapshot (portfolio)
+
+**Revision:** 2026-12-09 · **Block A:** closed (D0–D2, T1–T2.2, S1) · **Next:** **D3** (Django REST Framework)
+
+| Area | Delivered on `main` |
+|------|---------------------|
+| **HTTP (D1, T1)** | `core/`, `GET /health/`, `GET /version/`, `django.test.Client`, routing tests |
+| **Config (D1.2–D1.3)** | `python-dotenv`, env-driven secrets and hosts, `reverse` / `resolve` |
+| **Domain (D2)** | `inventory` app — lookups, `Device`, assignments, firmware updates, history; `core` text normalization |
+| **`inventory` migrations** | **0001–0006** (schema, `DeviceCounter`, PostgreSQL `normalize_text` + triggers, DFU `in_progress` rule) |
+| **ORM & SQL (T2.1, S1)** | `test_device_model.py`, `test_normalization.py`, **`docs/SQL.en.md`** (+ RU, PL), `DB_ENGINE` switch |
+| **Factories & pytest (T2.2)** | `tests/factories/` (manual `BaseFactory`), `conftest.py`, `pytest.ini`, `requirements-dev.txt`; **intentional duplicate** factory suites for **pytest** and **Django `TestCase`**; **factory-boy** pinned for the next curriculum step |
+
+### Regression (2026-12-09; set `DB_ENGINE` in `.env` first)
+
+| Runner | PostgreSQL | SQLite |
+|--------|------------|--------|
+| `pytest tests/` | **1223** passed, 44 skipped (~5:25) | **1213** passed, 54 skipped (~1:54) |
+| `python manage.py test` | **821** OK, 40 skipped (~3:34) | **821** OK, 50 skipped (~1:06) |
+
+T2.1-only slice (`test_device_model` + `test_normalization`): **398 OK**, skip **46** / **36**. Full-suite counts differ by design (factories, parametrized/subtests).
+
+Reference commits: `0ba475a`, `1bd36d1`, `18ee7c0`.
+
+---
+
 ### System purpose
 
 | Layer | Responsibility |
@@ -51,26 +77,28 @@ This document is both a **runbook** (commands, layout, tests) and a **technical 
 | [T2 — ORM tests](#module-t21--orm-testing) | dual-engine suite | `test_device_model.py`, `test_normalization.py` |
 | [S1 — PostgreSQL](#module-s1--postgresql-and-sql--orm) | SQL ↔ ORM, acceptance | `docs/SQL.en.md` |
 | [T2.2 — pytest and factories](#module-t22--pytest-django-and-data-factories) | pytest-django, fixtures | `tests/factories/`, `requirements-dev.txt` |
+| [Repository snapshot](#repository-snapshot-portfolio) | Block A status, test matrix | — |
 
 ### Table of contents
 
-1. [Quick start](#quick-start)
-2. [Repository layout](#repository-layout)
-3. [Module D1 — HTTP and MTV](#module-d1--http-and-mtv)
-4. [GET /health/ contract](#get-health-contract)
-5. [URL routing](#url-routing)
-6. [django.test.Client](#djangotestclient)
-7. [Module D1.2 — configuration](#module-d12--configuration-12-factor)
-8. [Module D1.3 — named routes](#module-d13--named-routes)
-9. [GET /version/ contract](#get-version-contract)
-10. [Database configuration](#database-configuration-db_engine)
-11. [Module D2 — ORM and Device](#module-d2--orm-and-device-model)
-12. [Module T2.1 — ORM testing](#module-t21--orm-testing)
-13. [Module S1 — PostgreSQL and SQL ↔ ORM](#module-s1--postgresql-and-sql--orm)
-14. [Module T2.2 — pytest-django and data factories](#module-t22--pytest-django-and-data-factories)
-15. [Test commands](#test-commands)
-16. [Curriculum status](#curriculum-status)
-17. [Next steps](#next-steps)
+1. [Repository snapshot (portfolio)](#repository-snapshot-portfolio)
+2. [Quick start](#quick-start)
+3. [Repository layout](#repository-layout)
+4. [Module D1 — HTTP and MTV](#module-d1--http-and-mtv)
+5. [GET /health/ contract](#get-health-contract)
+6. [URL routing](#url-routing)
+7. [django.test.Client](#djangotestclient)
+8. [Module D1.2 — configuration](#module-d12--configuration-12-factor)
+9. [Module D1.3 — named routes](#module-d13--named-routes)
+10. [GET /version/ contract](#get-version-contract)
+11. [Database configuration](#database-configuration-db_engine)
+12. [Module D2 — ORM and Device](#module-d2--orm-and-device-model)
+13. [Module T2.1 — ORM testing](#module-t21--orm-testing)
+14. [Module S1 — PostgreSQL and SQL ↔ ORM](#module-s1--postgresql-and-sql--orm)
+15. [Module T2.2 — pytest-django and data factories](#module-t22--pytest-django-and-data-factories)
+16. [Test commands](#test-commands)
+17. [Curriculum status](#curriculum-status)
+18. [Next steps](#next-steps)
 
 ---
 
@@ -125,18 +153,24 @@ The project **refuses to start** without `DJANGO_SECRET_KEY` or valid `DB_ENGINE
 ```text
 device_inventory_api/
   config/                 # settings, root urlconf, WSGI/ASGI
-  core/                   # HTTP: health, version
-  inventory/              # domain: Device model, migrations (D2)
+  core/                   # HTTP: health, version; normalization (SQLite path)
+  inventory/              # full inventory domain (D2)
     models.py
-    migrations/
+    migrations/           # 0001 … 0006
   tests/
     test_health.py        # D1 / T1
     test_routing.py       # D1.3
-    test_device_model.py  # D2/T2 + transaction lab (part PostgreSQL-only)
-  .env.example
-  docs/PLAN*.md
-  manage.py
+    test_device_model.py  # D2 / T2.1: ORM, transactions
+    test_normalization.py # normalization, dual-engine
+    test_factories.py     # T2.2: pytest + factories
+    test_factories_django.py  # T2.2: same scenarios, TestCase (teaching duplicate)
+    conftest.py           # T2.2: fixtures
+    factories/            # T2.2: manual BaseFactory per model
+  docs/                   # PLAN*, SQL* (RU/EN/PL)
   requirements.txt
+  requirements-dev.txt    # pytest, pytest-django, factory-boy (T2.2+)
+  pytest.ini
+  manage.py
 ```
 
 `config/` — project configuration. `core/` — infrastructure HTTP. `inventory/` — device domain. `tests/` — project-level regression (not inside `startapp`).
@@ -265,7 +299,7 @@ SQLite options in settings:
 **`psycopg`** v3 is listed in `requirements.txt`.
 
 ```bash
-python manage.py migrate    # inventory.0001 … 0005
+python manage.py migrate    # inventory.0001 … 0006
 python manage.py dbshell
 ```
 
@@ -311,7 +345,18 @@ Inside **`transaction.atomic()`**:
 - **SQLite:** `max(numeric suffix) + 1`, dynamic zero-padding;
 - **PostgreSQL:** `DeviceCounter` row pk=1 with **`select_for_update()`**.
 
-Migrations: `0001_initial` (full domain), `0002_create_device_counter`, `0003`–`0005` (PostgreSQL `normalize_text` + triggers). SQLite normalization: `core/sqlite_*.py`.
+### Migrations
+
+| File | Purpose |
+|------|---------|
+| `0001_initial` | full domain schema (`Device`, lookups, operations, history) + `DeviceCounter` |
+| `0002_create_device_counter` | `RunPython`: seed `DeviceCounter` pk=1 |
+| `0003_create_normalize_text_function` | PostgreSQL: `normalize_text(TEXT)` |
+| `0004_normalize_text_trigger` | PostgreSQL: normalization triggers (first table set) |
+| `0005_normalize_text_trigger_all_models` | PostgreSQL: triggers on remaining `inventory` models |
+| `0006_firmwareupdate_unique_in_progress_firmware_update_per_device` | partial unique constraint: at most one `in_progress` `FirmwareUpdate` per `device` (SQLite and PostgreSQL) |
+
+On **SQLite**, DB normalization is wired in `core.apps` (`sqlite_functions`, `sqlite_triggers`), not via migrations `0003`–`0005`.
 
 ### D2 definition of done
 
@@ -372,18 +417,24 @@ Module **T2.2** closes **Block A** (see below).
 
 ### Objective
 
-Run **pytest-django** alongside **`manage.py test`**, add **manual** domain factories (`BaseFactory` with `create` / `create_batch`, not `factory_boy`), wire them through **fixtures**, and record regression on **SQLite** and **PostgreSQL** with both runners.
+Run **pytest-django** alongside **`manage.py test`**, add domain test factories, and record regression on **SQLite** and **PostgreSQL**.
+
+- **Current code:** manual **`BaseFactory`** (`create`, `create_batch`), nested factories for FKs.
+- **Next step:** **factory-boy** is already pinned in `requirements-dev.txt`; migration of factories to factory_boy is a separate milestone.
+- **Teaching choice:** the same factory scenarios run under **pytest** and under **`django.test.TestCase`** (`test_factories.py` + `test_factories_django.py`).
 
 ### Deliverables
 
 | Artifact | Role |
 |----------|------|
-| `requirements-dev.txt` | `pytest`, `pytest-django` |
+| `requirements-dev.txt` | `pytest`, `pytest-django`, `factory-boy` (pinned; factory_boy rollout later) |
+| `inventory/migrations/0006_…` | at most one `in_progress` `FirmwareUpdate` per `device` (see D2 migrations table) |
 | `pytest.ini` | `DJANGO_SETTINGS_MODULE=config.settings`, `testpaths = tests` |
 | `tests/factories/` | one factory per inventory model (FK layers 0→1→2) |
 | `tests/conftest.py` | `api_client`, **`factories`** dict |
 | `tests/test_factories.py` | pytest regression for factories |
-| `tests/test_factories_django.py` | same scenarios via `TestCase` |
+| `tests/test_factories_django.py` | **same** scenarios via `TestCase` (intentional duplicate) |
+| `tests/test_base_factory.py` | unit tests for `create_batch` |
 | README / PLAN (RU, EN, PL) | acceptance matrix, commands |
 
 ### Examples
@@ -404,6 +455,12 @@ def test_device_persisted(factories):
 ```
 
 ### pytest vs Django runner
+
+| Aspect | `manage.py test` | `pytest` |
+|--------|------------------|----------|
+| Discovery | Django `unittest` | all `tests/test_*.py` via `pytest.ini` |
+| Full `tests/` volume (2026-12-09) | **821** tests | **1213–1223** tests |
+| Typical use | Django-docs style regression | fixtures, parametrized tests, factory lab |
 
 Different **passed** / **skipped** counts between runners and engines are expected (dual-engine skips, parametrized/subtests under pytest).
 
@@ -454,7 +511,7 @@ Sequence: **D0** → **D1/T1** → **D2/T2** → **S1** → **D3–D5B** → **T
 | D1.2 | env-driven settings |
 | D1.3 | `/version/`, `test_routing` |
 | T1 | `test_health` |
-| **D2** | full `inventory` domain, `core` normalization, migrations `0001`–`0005` |
+| **D2** | full `inventory` domain, `core` normalization, migrations `0001`–`0006` |
 | **T2.1** | `test_device_model.py`, `test_normalization.py` (398 slice) |
 | **S1** | `docs/SQL.*`, Postgres acceptance (398 slice) |
 | **T2.2** | `tests/factories/`, pytest + factories; acceptance 2026-12-09 |

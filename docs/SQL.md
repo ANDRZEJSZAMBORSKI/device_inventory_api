@@ -51,7 +51,7 @@ python manage.py dbshell    # psql при postgresql
 psql -h 127.0.0.1 -U django_user -d device_inventory
 ```
 
-`manage.py test` создаёт отдельную БД `test_<DB_NAME>`, накатывает миграции `inventory.0001`–`0005` и уничтожает её после прогона — dev-данные не затрагиваются.
+`manage.py test` создаёт отдельную БД `test_<DB_NAME>`, накатывает миграции `inventory.0001`–`0006` и уничтожает её после прогона — dev-данные не затрагиваются.
 
 ---
 
@@ -324,6 +324,7 @@ SELECT normalize_text('  Foo   Bar  ');
 | `0003_create_normalize_text_function` | `CREATE FUNCTION normalize_text` |
 | `0004_normalize_text_trigger` | триггеры на выбранных таблицах |
 | `0005_normalize_text_trigger_all_models` | расширение триггеров на модели inventory |
+| `0006_firmwareupdate_unique_in_progress_firmware_update_per_device` | частичный уникальный индекс: один `in_progress` `FirmwareUpdate` на `device` (SQLite и PostgreSQL) |
 
 После `migrate` на Postgres имеет смысл проверить:
 
@@ -336,20 +337,37 @@ SELECT normalize_text('  Foo   Bar  ');
 
 ## 10. Матрица тестов (два движка)
 
-Полный прогон:
+Перед прогоном задайте `DB_ENGINE` в `.env`.
+
+### Срез T2.1 / S1 (только ORM и нормализация)
 
 ```bash
-python manage.py test -v 2
+python manage.py test tests.test_device_model tests.test_normalization -v 2
 ```
 
 Зафиксированные результаты (2026-11-30):
 
 | `DB_ENGINE` | Итог | Skipped | Комментарий |
 |-------------|------|---------|-------------|
-| `sqlite` | **398 OK** | **46** | пропуски — тесты, помеченные как PostgreSQL-only (счётчик, изоляция, PG SQL/triggers) |
-| `postgresql` | **398 OK** (2 стабильных прогона) | **36** | пропуски — SQLite-only (ветка sqlite functions/triggers) |
+| `sqlite` | **398 OK** | **46** | пропуски — PostgreSQL-only |
+| `postgresql` | **398 OK** (2 стабильных прогона) | **36** | пропуски — SQLite-only |
 
-**Цель S1:** не «ноль skip на одном движке», а **зелёный полный suite на каждом движке** с осознанным разделением PG-only / SQLite-only. Acceptance: два подряд зелёных прогона на PostgreSQL.
+### Полный контур репозитория (после T2.2, 2026-12-09)
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+python manage.py test -v 2
+pytest tests/ -v --tb=short
+```
+
+| Раннер | PostgreSQL | SQLite |
+|--------|------------|--------|
+| `manage.py test` | 821 OK, 40 skipped | 821 OK, 50 skipped |
+| `pytest tests/` | 1223 passed, 44 skipped | 1213 passed, 54 skipped |
+
+Сводка для портфолио: [README.md](../README.md#снимок-репозитория-портфолио).
+
+**Цель S1:** зелёный suite на **каждом** движке с осознанным PG-only / SQLite-only — не «ноль skip» на одном движке.
 
 Основные файлы:
 
@@ -358,6 +376,7 @@ python manage.py test -v 2
 | `tests/test_health.py`, `tests/test_routing.py` | D1 / T1 |
 | `tests/test_device_model.py` | D2 домен + транзакции |
 | `tests/test_normalization.py` | нормализация ORM/SQL/triggers |
+| `tests/test_factories.py`, `test_factories_django.py` | T2.2 фабрики (pytest + `TestCase`, учебное дублирование) |
 
 ---
 
