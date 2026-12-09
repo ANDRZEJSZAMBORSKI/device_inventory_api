@@ -2,7 +2,7 @@
 
 **RU** · [EN](PLAN.en.md) · [PL](PLAN.pl.md)
 
-**Версия:** 2026-11-30  
+**Версия:** 2026-12-09  
 **Репозиторий-кейс:** https://github.com/ANDRZEJSZAMBORSKI/device_inventory_api  
 **Предшествующий практикум:** https://github.com/ANDRZEJSZAMBORSKI/hp-qa-junior-prep (`device_lab`)
 
@@ -117,7 +117,24 @@
 
 **Практикум:** `tests/test_device_model.py` — базовый ORM + расширенный контур транзакций; PG-only тесты с `skipTest` при sqlite.
 
-**Реализовано:** T2.1 (manage.py test). **Запланировано:** pytest-django (T2.2).
+**Реализовано:** T2.1 (`manage.py test`, dual-engine). **Реализовано:** T2.2 (pytest-django, ручные фабрики, fixtures) — acceptance **2026-12-09**.
+
+### T2.2 — pytest-django и фабрики
+
+**Темы:** `pytest` / `pytest-django`, `conftest.py`, ручные фабрики (`BaseFactory.create`, `create_batch`), вложенные фабрики для FK, два тестовых раннера.
+
+**Практикум:** `tests/factories/`, `tests/conftest.py`, `tests/test_factories.py`, `tests/test_factories_django.py`, `requirements-dev.txt`, `pytest.ini`.
+
+**Матрица acceptance (репозиторий, 2026-12-09):**
+
+| Раннер | PostgreSQL | SQLite |
+|--------|------------|--------|
+| `pytest tests/` | 1223 passed, 44 skipped | 1213 passed, 54 skipped |
+| `manage.py test` | 821 OK, 40 skipped | 821 OK, 50 skipped |
+
+Срез **T2.1** (только `test_device_model` + `test_normalization`) по-прежнему **398 OK** (skip 46 / 36).
+
+**Block A** (D0–D2, T1–T2.2, S1) — **закрыт**. **Следующий блок III:** D3 DRF.
 
 ### D2.1 / T2.1 — сводка артефактов
 
@@ -132,7 +149,17 @@
 
 Переключение `DATABASES`, документ **`docs/SQL.md`** (+ EN, PL): SELECT/JOIN/GROUP BY, пары с ORM, транзакции, `DeviceCounter`, `normalize_text`, dual-engine матрица тестов (398 OK; skip 46 sqlite / 36 postgresql).
 
-**Реализовано в репозитории:** да (документация S1, два стабильных прогона Postgres). **Следующий в Block II:** T2.2 pytest-django.
+**Реализовано в репозитории:** да (документация S1, dual-engine). Завершение Block II в репозитории — **T2.2** (см. выше).
+
+### T2.2 / фабрики — сводка артефактов
+
+| Артефакт | Назначение |
+|----------|------------|
+| `requirements-dev.txt`, `pytest.ini` | контур pytest-django |
+| `tests/factories/*` | фабрики домена inventory (11 моделей) |
+| `tests/conftest.py` | fixtures `factories`, `api_client` |
+| `tests/test_factories*.py` | регрессия фабрик (pytest + TestCase) |
+| `README*.md` | команды, примеры, матрица acceptance |
 
 ---
 
@@ -226,9 +253,10 @@ GitHub Actions: установка deps, БД, `migrate`, `pytest`, артефа
 | config-d1.2 | `load_dotenv`, env-driven `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` |
 | routing-d1.3 | `version`, `reverse`/`resolve`, `test_routing` |
 | orm-d2 | `inventory` (полный домен), `core` нормализация, migrations `0001`–`0005`, `DB_ENGINE` |
-| orm-t2.1 | `test_device_model`, `test_normalization` (398 tests) |
+| orm-t2.1 | `test_device_model`, `test_normalization` (срез 398 tests) |
 | s1-postgres | `docs/SQL.*`, Postgres acceptance |
-| *planned* | T2.2 pytest-django, D3 DRF, … |
+| t2.2-factories-pytest | `tests/factories/`, pytest-django, dual-runner matrix (2026-12-09) |
+| *planned* | D3 DRF, D4 auth, … |
 
 ---
 

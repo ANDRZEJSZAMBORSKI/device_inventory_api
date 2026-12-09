@@ -50,6 +50,7 @@ This document is both a **runbook** (commands, layout, tests) and a **technical 
 | [D2 — domain ORM](#module-d2--orm-and-device-model) | models, migrations, normalization | `inventory/`, `core/` |
 | [T2 — ORM tests](#module-t21--orm-testing) | dual-engine suite | `test_device_model.py`, `test_normalization.py` |
 | [S1 — PostgreSQL](#module-s1--postgresql-and-sql--orm) | SQL ↔ ORM, acceptance | `docs/SQL.en.md` |
+| [T2.2 — pytest and factories](#module-t22--pytest-django-and-data-factories) | pytest-django, fixtures | `tests/factories/`, `requirements-dev.txt` |
 
 ### Table of contents
 
@@ -66,9 +67,10 @@ This document is both a **runbook** (commands, layout, tests) and a **technical 
 11. [Module D2 — ORM and Device](#module-d2--orm-and-device-model)
 12. [Module T2.1 — ORM testing](#module-t21--orm-testing)
 13. [Module S1 — PostgreSQL and SQL ↔ ORM](#module-s1--postgresql-and-sql--orm)
-14. [Test commands](#test-commands)
-15. [Curriculum status](#curriculum-status)
-16. [Next steps](#next-steps)
+14. [Module T2.2 — pytest-django and data factories](#module-t22--pytest-django-and-data-factories)
+15. [Test commands](#test-commands)
+16. [Curriculum status](#curriculum-status)
+17. [Next steps](#next-steps)
 
 ---
 
@@ -78,6 +80,7 @@ This document is both a **runbook** (commands, layout, tests) and a **technical 
 cd /d/pyton_2/git/device_inventory_api
 source .venv/Scripts/activate
 pip install -r requirements.txt
+pip install -r requirements-dev.txt   # pytest / pytest-django (module T2.2)
 
 cp .env.example .env
 # Set DJANGO_SECRET_KEY and DB_ENGINE (see configuration sections)
@@ -99,7 +102,13 @@ Full Django test suite (SQLite dev profile):
 python manage.py test -v 2
 ```
 
-Expect **398** tests, **OK**, **skipped=46** (PostgreSQL-only). On PostgreSQL: **skipped=36** (SQLite-only) — see [module S1](#module-s1--postgresql-and-sql--orm).
+Full pytest suite (`tests/`, requires `requirements-dev.txt`):
+
+```bash
+pytest tests/ -v --tb=short
+```
+
+After module **T2.2**, see the [T2.2 acceptance matrix](#t22-acceptance-matrix-2026-12-09). T2.1-only slice (`test_device_model` + `test_normalization`): **398 OK**, skip **46** (sqlite) / **36** (postgresql) — [module S1](#module-s1--postgresql-and-sql--orm).
 
 ORM smoke in shell:
 
@@ -355,7 +364,66 @@ python manage.py test tests.test_health tests.test_routing -v 2
 
 Setup: fill `DB_*` in `.env`, `migrate`, then `python manage.py test -v 2`. Details: **[docs/SQL.en.md](docs/SQL.en.md)**.
 
-**Next in Block A:** T2.2 (pytest-django) before D3.
+Module **T2.2** closes **Block A** (see below).
+
+---
+
+## Module T2.2 — pytest-django and data factories
+
+### Objective
+
+Run **pytest-django** alongside **`manage.py test`**, add **manual** domain factories (`BaseFactory` with `create` / `create_batch`, not `factory_boy`), wire them through **fixtures**, and record regression on **SQLite** and **PostgreSQL** with both runners.
+
+### Deliverables
+
+| Artifact | Role |
+|----------|------|
+| `requirements-dev.txt` | `pytest`, `pytest-django` |
+| `pytest.ini` | `DJANGO_SETTINGS_MODULE=config.settings`, `testpaths = tests` |
+| `tests/factories/` | one factory per inventory model (FK layers 0→1→2) |
+| `tests/conftest.py` | `api_client`, **`factories`** dict |
+| `tests/test_factories.py` | pytest regression for factories |
+| `tests/test_factories_django.py` | same scenarios via `TestCase` |
+| README / PLAN (RU, EN, PL) | acceptance matrix, commands |
+
+### Examples
+
+```python
+from tests.factories.category_factory import CategoryFactory
+from tests.factories.device_factory import DeviceFactory
+
+category = CategoryFactory().create()
+devices = DeviceFactory().create_batch(50, category=category)
+```
+
+```python
+def test_device_persisted(factories):
+    from inventory.models import Device
+    device = factories[Device].create()
+    assert device.category_id is not None
+```
+
+### pytest vs Django runner
+
+Different **passed** / **skipped** counts between runners and engines are expected (dual-engine skips, parametrized/subtests under pytest).
+
+### T2.2 acceptance matrix (2026-12-09)
+
+Set `DB_ENGINE` in `.env` before each run.
+
+| Runner | PostgreSQL | SQLite |
+|--------|------------|--------|
+| `pytest tests/` | 1223 passed, 44 skipped (~5:25) | 1213 passed, 54 skipped (~1:54) |
+| `manage.py test` | 821 OK, 40 skipped (~3:34) | 821 OK, 50 skipped (~1:06) |
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+python manage.py check
+python manage.py test -v 2
+pytest tests/ -v --tb=short
+```
+
+**Block A closed** (through T2.2 + S1). **Next:** **D3** (DRF) — [docs/PLAN.en.md](docs/PLAN.en.md).
 
 ---
 
@@ -364,10 +432,13 @@ Setup: fill `DB_*` in `.env`, `migrate`, then `python manage.py test -v 2`. Deta
 | Command | Purpose |
 |---------|---------|
 | `python manage.py check` | system checks |
-| `python manage.py test -v 2` | full suite (398; skips depend on engine) |
+| `pip install -r requirements-dev.txt` | pytest stack (T2.2) |
+| `pytest tests/ -v --tb=short` | full pytest suite (T2.2 matrix) |
+| `python manage.py test -v 2` | full Django runner (T2.2 matrix) |
 | `python manage.py test tests.test_health tests.test_routing -v 2` | D1 only |
-| `python manage.py test tests.test_device_model -v 2` | domain + transactions |
+| `python manage.py test tests.test_device_model -v 2` | T2.1 domain slice |
 | `python manage.py test tests.test_normalization -v 2` | normalization stack |
+| `pytest tests/test_factories.py -v` | factories only (pytest) |
 | `python manage.py dbshell` | manual SQL (S1) |
 
 ---
@@ -384,8 +455,11 @@ Sequence: **D0** → **D1/T1** → **D2/T2** → **S1** → **D3–D5B** → **T
 | D1.3 | `/version/`, `test_routing` |
 | T1 | `test_health` |
 | **D2** | full `inventory` domain, `core` normalization, migrations `0001`–`0005` |
-| **T2.1** | `test_device_model.py`, `test_normalization.py` |
-| **S1** | `docs/SQL.*`, Postgres acceptance (398 OK, skipped=36) |
+| **T2.1** | `test_device_model.py`, `test_normalization.py` (398 slice) |
+| **S1** | `docs/SQL.*`, Postgres acceptance (398 slice) |
+| **T2.2** | `tests/factories/`, pytest + factories; acceptance 2026-12-09 |
+
+**Block A:** closed.
 
 ---
 
@@ -393,8 +467,8 @@ Sequence: **D0** → **D1/T1** → **D2/T2** → **S1** → **D3–D5B** → **T
 
 | Stage | Content |
 |-------|---------|
-| T2.2 | pytest-django (close Block A) |
-| D3–D5 | DRF, auth, inventory HTTP API |
+| **D3** | DRF fundamentals |
+| D4–D5 | auth, inventory HTTP API |
 | D5B | traceability to `device_lab` routes and 409 transitions |
 | T6 | httpx + Pydantic + Allure |
 | D6/T6b | Compose, GitHub Actions |

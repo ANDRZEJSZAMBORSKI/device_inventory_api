@@ -39,6 +39,7 @@ Python ≥ 3.11, Django 5.2.x, Git. PostgreSQL opcjonalnie (`DB_ENGINE=postgresq
 | [D2 — model Device](#moduł-d2--orm-i-model-device) | ORM, migracje | `inventory/models.py` |
 | [T2 — testy ORM](#moduł-t21--testowanie-orm) | dual-engine | `test_device_model.py`, `test_normalization.py` |
 | [S1 — PostgreSQL](#moduł-s1--postgresql-i-sql--orm) | SQL ↔ ORM | `docs/SQL.pl.md` |
+| [T2.2 — pytest i fabryki](#moduł-t22--pytest-django-i-fabryki-danych) | pytest-django, fixtures | `tests/factories/` |
 | [Baza danych](#konfiguracja-bazy-db_engine) | `DB_ENGINE` | `.env.example` |
 
 ### Spis treści
@@ -56,9 +57,10 @@ Python ≥ 3.11, Django 5.2.x, Git. PostgreSQL opcjonalnie (`DB_ENGINE=postgresq
 11. [Moduł D2 — ORM i model Device](#moduł-d2--orm-i-model-device)
 12. [Moduł T2.1 — testowanie ORM](#moduł-t21--testowanie-orm)
 13. [Moduł S1 — PostgreSQL i SQL ↔ ORM](#moduł-s1--postgresql-i-sql--orm)
-14. [Polecenia testów](#polecenia-testów)
-15. [Status programu](#status-programu-nauczania)
-16. [Kolejne kroki](#kolejne-kroki)
+14. [Moduł T2.2 — pytest-django i fabryki danych](#moduł-t22--pytest-django-i-fabryki-danych)
+15. [Polecenia testów](#polecenia-testów)
+16. [Status programu](#status-programu-nauczania)
+17. [Kolejne kroki](#kolejne-kroki)
 
 ---
 
@@ -68,19 +70,26 @@ Python ≥ 3.11, Django 5.2.x, Git. PostgreSQL opcjonalnie (`DB_ENGINE=postgresq
 cd /d/pyton_2/git/device_inventory_api
 source .venv/Scripts/activate
 pip install -r requirements.txt
+pip install -r requirements-dev.txt   # pytest (T2.2)
 cp .env.example .env   # DJANGO_SECRET_KEY, DB_ENGINE
 python manage.py check
 python manage.py migrate
 python manage.py runserver
 ```
 
-Pełny zestaw testów (SQLite):
+Pełny zestaw testów Django (SQLite):
 
 ```bash
 python manage.py test -v 2
 ```
 
-Oczekiwanie: **398 OK**, **skipped=46** (tylko Postgres). Na PostgreSQL: **skipped=36** (tylko SQLite).
+Pełny zestaw pytest:
+
+```bash
+pytest tests/ -v --tb=short
+```
+
+Po module **T2.2** — [macierz akceptacji](#macierz-akceptacji-t22-2026-12-09). Wycinek **T2.1** (`test_device_model` + `test_normalization`): **398 OK**, skip **46** / **36**.
 
 Shell — utworzenie urządzenia:
 
@@ -98,7 +107,9 @@ Bez `DJANGO_SECRET_KEY` lub poprawnego `DB_ENGINE` start się nie powiedzie (`Va
 config/       — ustawienia projektu
 core/         — HTTP; BaseModel; normalizacja (ścieżka SQLite)
 inventory/    — pełna domena; migracje 0001–0005
-tests/        — health, routing, device_model, normalization
+tests/        — health, routing, device_model, normalization,
+                factories/, conftest.py, test_factories*.py (T2.2)
+requirements-dev.txt, pytest.ini
 docs/         — PLAN + SQL (RU/EN/PL)
 ```
 
@@ -226,7 +237,40 @@ Cel: Postgres produkcyjny, SQL ↔ ORM, transakcje, obiekty z migracji (`normali
 
 Artefakt: **`docs/SQL.pl.md`** (+ RU, EN). W `.env`: `DB_ENGINE=postgresql`, `migrate`, `python manage.py test -v 2`.
 
-Akceptacja S1: dwa stabilne zielone przebiegi na Postgres (398 OK). **Następny krok Block A:** T2.2 (pytest-django).
+Akceptacja S1: dual-engine, wycinek 398 OK. Moduł **T2.2** zamyka **Block A** (poniżej).
+
+---
+
+## Moduł T2.2 — pytest-django i fabryki danych
+
+**Cel:** pytest-django obok `manage.py test`, ręczne fabryki (`BaseFactory`, `create_batch`), fixture `factories` w `tests/conftest.py`, regressja na SQLite i PostgreSQL.
+
+**Artefakty:** `requirements-dev.txt`, `pytest.ini`, `tests/factories/*_factory.py` (11 modeli domeny), `tests/test_factories.py`, `tests/test_factories_django.py`.
+
+**Przykład — 50 urządzeń, jedna kategoria:**
+
+```python
+from tests.factories.category_factory import CategoryFactory
+from tests.factories.device_factory import DeviceFactory
+
+category = CategoryFactory().create()
+DeviceFactory().create_batch(50, category=category)
+```
+
+**Fixture pytest:** `factories[Device].create()` — patrz `tests/conftest.py`.
+
+### Macierz akceptacji T2.2 (2026-12-09)
+
+Ustaw `DB_ENGINE` w `.env` przed każdym przebiegiem.
+
+| Runner | PostgreSQL | SQLite |
+|--------|------------|--------|
+| `pytest tests/` | 1223 passed, 44 skipped (~5:25) | 1213 passed, 54 skipped (~1:54) |
+| `manage.py test` | 821 OK, 40 skipped (~3:34) | 821 OK, 50 skipped (~1:06) |
+
+Różne liczby testów między runnerami są oczekiwane (subtests, dual-engine skip).
+
+**Block A zamknięty.** **Kolejny moduł:** **D3** (DRF).
 
 ---
 
@@ -234,10 +278,13 @@ Akceptacja S1: dwa stabilne zielone przebiegi na Postgres (398 OK). **Następny 
 
 | Polecenie | Cel |
 |-----------|-----|
-| `python manage.py test -v 2` | pełny zestaw (398) |
+| `pip install -r requirements-dev.txt` | stos pytest (T2.2) |
+| `pytest tests/ -v --tb=short` | pełny zestaw pytest (macierz T2.2) |
+| `python manage.py test -v 2` | pełny Django runner (macierz T2.2) |
 | `python manage.py test tests.test_health tests.test_routing -v 2` | tylko D1 |
-| `python manage.py test tests.test_device_model -v 2` | domena + transakcje |
+| `python manage.py test tests.test_device_model -v 2` | wycinek T2.1 |
 | `python manage.py test tests.test_normalization -v 2` | normalizacja |
+| `pytest tests/test_factories.py -v` | tylko fabryki |
 | `python manage.py dbshell` | SQL ręcznie (S1) |
 
 ---
@@ -250,10 +297,11 @@ Szczegóły: **[docs/PLAN.pl.md](docs/PLAN.pl.md)**.
 |-------|----------|
 | D0–D1.3, T1 | `core`, health, routing, config |
 | **D2** | pełna domena `inventory`, `core`, migracje 0001–0005 |
-| **T2.1** | `test_device_model`, `test_normalization` (398) |
-| **S1** | `docs/SQL.*`, akceptacja Postgres |
+| **T2.1** | `test_device_model`, `test_normalization` (wycinek 398) |
+| **S1** | `docs/SQL.*`, dual-engine |
+| **T2.2** | fabryki, pytest; macierz 2026-12-09 |
 
-**Kolejny:** T2.2 (pytest-django), potem D3 (DRF).
+**Block A:** zamknięty. **Kolejny:** D3 (DRF).
 
 ---
 
@@ -261,8 +309,8 @@ Szczegóły: **[docs/PLAN.pl.md](docs/PLAN.pl.md)**.
 
 | Etap | Treść |
 |------|--------|
-| T2.2 | pytest-django (domknięcie Block A) |
-| D3–D5B | REST, auth, DFU jak w `device_lab` |
+| **D3** | DRF — serializers, ViewSet |
+| D4–D5B | REST, auth, DFU jak w `device_lab` |
 | T6 | httpx, Allure |
 | D6/T6b | Compose, GHA |
 

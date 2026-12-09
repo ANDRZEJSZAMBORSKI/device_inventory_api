@@ -2,7 +2,7 @@
 
 **EN** · [RU](PLAN.md) · [PL](PLAN.pl.md)
 
-**Version:** 2026-11-11  
+**Version:** 2026-12-09  
 **Case repository:** https://github.com/ANDRZEJSZAMBORSKI/device_inventory_api  
 **Prerequisite lab:** https://github.com/ANDRZEJSZAMBORSKI/hp-qa-junior-prep (`device_lab`)
 
@@ -91,11 +91,24 @@ App `inventory`, `Device` model, migrations, `DB_ENGINE` (sqlite/postgresql), au
 
 ### T2 — Model tests
 
-`tests/test_device_model.py`: `TestCase`, `setUpTestData`, `IntegrityError`, `TransactionTestCase` (concurrency, isolation on PostgreSQL). **Status: T2.1 implemented** (pytest-django — planned T2.2).
+`tests/test_device_model.py`: `TestCase`, `setUpTestData`, `IntegrityError`, `TransactionTestCase` (concurrency, isolation on PostgreSQL). **Status: T2.1 implemented.**
+
+### T2.2 — pytest-django and data factories
+
+Manual `BaseFactory` classes (`create`, `create_batch`), nested factories for FKs, `tests/conftest.py` (`factories`, `api_client`), `requirements-dev.txt`, `pytest.ini`. Regression via **pytest** and **`manage.py test`** on SQLite and PostgreSQL.
+
+**Acceptance matrix (repository, 2026-12-09):**
+
+| Runner | PostgreSQL | SQLite |
+|--------|------------|--------|
+| `pytest tests/` | 1223 passed, 44 skipped | 1213 passed, 54 skipped |
+| `manage.py test` | 821 OK, 40 skipped | 821 OK, 50 skipped |
+
+T2.1-only slice (`test_device_model` + `test_normalization`) remains **398 OK** (46 / 36 skips). **Block A closed.** Next: **D3** DRF.
 
 ### S1 — PostgreSQL
 
-`docs/SQL.md` (+ EN, PL), SQL ↔ ORM, transactions, dual-engine test matrix (**398 OK**; **46** skips on sqlite, **36** on postgresql). **Status: implemented** (two stable Postgres runs, 2026-11-30). **Next in Block II:** T2.2 pytest-django.
+`docs/SQL.md` (+ EN, PL), SQL ↔ ORM, transactions, dual-engine test matrix (T2.1 slice **398 OK**; **46** skips on sqlite, **36** on postgresql). **Status: implemented.** Block II completed in the repository with **T2.2** (above).
 
 ---
 
@@ -156,6 +169,7 @@ Django 5.2, DRF, PostgreSQL docs, OWASP API Security (auth module).
 | config-d1.2 | dotenv, env `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` |
 | routing-d1.3 | named URLs, test_routing |
 | orm-d2 | full inventory domain, core normalization, migrations 0001–0005 |
-| orm-t2.1 | test_device_model, test_normalization (398) |
+| orm-t2.1 | test_device_model, test_normalization (398 slice) |
 | s1-postgres | docs/SQL.*, Postgres acceptance |
-| planned | T2.2, D3 DRF |
+| t2.2-factories-pytest | tests/factories/, pytest-django, dual-runner matrix (2026-12-09) |
+| planned | D3 DRF, D4 auth, … |

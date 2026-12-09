@@ -52,6 +52,7 @@
 | [Модуль D2 — ORM и домен](#модуль-d2--orm-и-модель-device) | модели, миграции, нормализация | `inventory/`, `core/` |
 | [Модуль T2 — тесты ORM](#модуль-t21--тестирование-orm) | `TestCase`, транзакции, dual-engine | `tests/test_device_model.py`, `tests/test_normalization.py` |
 | [Модуль S1 — PostgreSQL](#модуль-s1--postgresql-и-sql--orm) | SQL ↔ ORM, два движка, acceptance | `docs/SQL.md` |
+| [Модуль T2.2 — pytest и фабрики](#модуль-t22--pytest-django-и-фабрики-данных) | `pytest-django`, `conftest`, фабрики | `tests/factories/`, `requirements-dev.txt` |
 | [Учебный план](#учебная-программа) | полная программа курса | `docs/PLAN.md` |
 
 ### Содержание
@@ -69,9 +70,10 @@
 11. [Модуль D2 — ORM и модель Device](#модуль-d2--orm-и-модель-device)
 12. [Модуль T2.1 — тестирование ORM](#модуль-t21--тестирование-orm)
 13. [Модуль S1 — PostgreSQL и SQL ↔ ORM](#модуль-s1--postgresql-и-sql--orm)
-14. [Команды тестирования](#команды-тестирования)
-15. [Учебная программа](#учебная-программа)
-16. [Дальнейшее развитие](#дальнейшее-развитие)
+14. [Модуль T2.2 — pytest-django и фабрики данных](#модуль-t22--pytest-django-и-фабрики-данных)
+15. [Команды тестирования](#команды-тестирования)
+16. [Учебная программа](#учебная-программа)
+17. [Дальнейшее развитие](#дальнейшее-развитие)
 
 ---
 
@@ -81,6 +83,7 @@
 cd /d/pyton_2/git/device_inventory_api
 source .venv/Scripts/activate
 pip install -r requirements.txt
+pip install -r requirements-dev.txt   # pytest / pytest-django (модуль T2.2)
 
 cp .env.example .env
 # Заполните DJANGO_SECRET_KEY и DB_ENGINE (см. разделы «Конфигурация» и «БД»)
@@ -102,7 +105,13 @@ curl -s http://127.0.0.1:8000/health/ | head
 python manage.py test -v 2
 ```
 
-Ожидание: **398** тестов, **OK**, **skipped=46** (только PostgreSQL-only). На Postgres — **skipped=36** (только SQLite-only); см. [модуль S1](#модуль-s1--postgresql-и-sql--orm).
+Полный набор pytest (тот же каталог `tests/`, нужен `requirements-dev.txt`):
+
+```bash
+pytest tests/ -v --tb=short
+```
+
+Ожидание для **полного** контура после модуля **T2.2** — см. [матрицу acceptance T2.2](#матрица-acceptance-t22-2026-12-09). Срез **T2.1** (только ORM и нормализация): `tests.test_device_model` + `tests.test_normalization` — **398 OK**, skip **46** (sqlite) / **36** (postgresql); см. [модуль S1](#модуль-s1--postgresql-и-sql--orm).
 
 Проверка модели в shell (после `migrate`):
 
@@ -137,12 +146,20 @@ device_inventory_api/
     test_routing.py       # D1.3
     test_device_model.py  # D2 / T2: ORM, транзакции, полный домен
     test_normalization.py # нормализация ORM/SQL/triggers (dual-engine)
+    test_factories.py     # T2.2: pytest, фабрики
+    test_factories_django.py  # T2.2: те же сценарии через TestCase
+    conftest.py           # T2.2: fixtures pytest-django
+    factories/            # T2.2: ручные фабрики домена inventory
+      base.py
+      *_factory.py
   .env.example            # шаблон env (копия → .env локально)
   docs/
     PLAN.md               # учебная программа (RU/EN/PL)
     SQL.md                # модуль S1: SQL ↔ ORM (RU/EN/PL)
   manage.py
   requirements.txt
+  requirements-dev.txt    # pytest, pytest-django (T2.2)
+  pytest.ini
   README.md
 ```
 
@@ -558,7 +575,117 @@ python manage.py test tests.test_health tests.test_routing -v 2
 - зелёный полный test suite на SQLite и PostgreSQL;
 - README/PLAN отражают dual-engine skip-стратегию.
 
-**Следующий модуль Block A:** **T2.2** (pytest-django) — по плану перед D3.
+Модуль **T2.2** завершает **Block A** (см. следующий раздел).
+
+---
+
+## Модуль T2.2 — pytest-django и фабрики данных
+
+### Цель модуля
+
+Рядом с **`python manage.py test`** поднять контур **pytest-django**, ввести **ручные фабрики** для домена `inventory` (без `factory_boy`: классы `BaseFactory` + `create` / `create_batch`), подключить их через **fixtures** и зафиксировать регрессию на **SQLite** и **PostgreSQL** двумя раннерами.
+
+### Артефакты
+
+| Артефакт | Назначение |
+|----------|------------|
+| `requirements-dev.txt` | `pytest`, `pytest-django` (поверх `requirements.txt`) |
+| `pytest.ini` | `DJANGO_SETTINGS_MODULE=config.settings`, `testpaths = tests` |
+| `tests/factories/base.py` | `create_batch`, валидация размера batch и списков полей |
+| `tests/factories/*_factory.py` | по одной фабрике на модель домена (слои FK 0→1→2) |
+| `tests/conftest.py` | `api_client`, словарь **`factories`** (все модели → экземпляр фабрики) |
+| `tests/test_factories.py` | pytest: create, batch, edge cases, dual-engine device_id |
+| `tests/test_factories_django.py` | те же сценарии через `django.test.TestCase` (второй раннер) |
+| `tests/test_base_factory.py` | unit pytest для `BaseFactory.create_batch` |
+| README / PLAN (RU, EN, PL) | acceptance, команды, Block A |
+
+`DeviceCounter` как доменная фабрика **не** выделяется — счётчик обеспечивается миграциями/движком (см. D2, S1).
+
+### Модели и порядок FK
+
+| Слой | Модели |
+|------|--------|
+| 0 | `Manufacturer`, `Category`, `Office`, `Department` |
+| 1 | `Employee`, `Device` |
+| 2 | `Assignment`, `FirmwareUpdate`, `Maintenance`, `DeviceHistory`, `EmployeeHistory` |
+
+Вложенные фабрики в `__init__` (аналог **SubFactory**): например `DeviceFactory` создаёт `Manufacturer` и `Category`, если не переданы в `create(**overrides)`.
+
+### Примеры использования
+
+**Пакет записей и общая категория:**
+
+```python
+from inventory.models import Device
+from tests.factories.category_factory import CategoryFactory
+from tests.factories.device_factory import DeviceFactory
+
+category = CategoryFactory().create()
+devices = DeviceFactory().create_batch(50, category=category)
+assert all(d.category_id == category.pk for d in devices)
+```
+
+**Вне pytest (`TestCase` / shell):**
+
+```python
+from tests.factories.manufacturer_factory import ManufacturerFactory
+
+ManufacturerFactory().create(name="Acme")
+```
+
+**Fixture `factories` в pytest** (см. `tests/conftest.py`):
+
+```python
+from inventory.models import Device
+
+def test_device_persisted(factories):
+    device = factories[Device].create()
+    assert device.pk is not None
+    assert device.category_id is not None
+```
+
+Зависимость fixture **`factories`** от **`db`** включает доступ к БД (`pytest-django`); отдельный `@pytest.mark.django_db` нужен на классах без этой fixture (например часть PG/SQLite-only тестов `device_id`).
+
+### pytest vs `manage.py test`
+
+| Аспект | `manage.py test` | `pytest` |
+|--------|------------------|----------|
+| Discovery | пакеты/модули Django `unittest` | все `tests/test_*.py` по `pytest.ini` |
+| БД | тестовая БД Django, транзакции `TestCase` | fixture `db` / `django_db` |
+| Объём (полный `tests/`) | меньше **собранных** методов (2026-12-09: **821**) | больше за счёт parametrized/subtests и pytest-классов (**1213–1223**) |
+| Когда использовать | регрессия «как в Django docs», CI-совместимость | фабрики, fixtures, быстрые unit-срезы |
+
+Разное число **passed** и **skipped** между раннерами и между `DB_ENGINE` — **нормально**: dual-engine `skipif` / `skipTest` и разный учёт подтестов.
+
+### Матрица acceptance T2.2 (2026-12-09)
+
+Перед каждым прогоном зафиксируйте `DB_ENGINE` в `.env`. Зафиксированные результаты репозитория:
+
+| Раннер | PostgreSQL | SQLite |
+|--------|------------|--------|
+| **pytest** `tests/` | **1223 passed**, 44 skipped (~5:25) | **1213 passed**, 54 skipped (~1:54) |
+| **`manage.py test`** | **821** OK, 40 skipped (~3:34) | **821** OK, 50 skipped (~1:06) |
+
+Команды приёмки:
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+python manage.py check
+
+# SQLite или PostgreSQL — по .env
+python manage.py test -v 2
+pytest tests/ -v --tb=short
+```
+
+### DoD модуля T2.2 (репозиторий)
+
+- Dev-зависимости и `pytest.ini`;
+- фабрики для всех перечисленных моделей, `create_batch`;
+- `conftest.py` + pytest-тесты с fixture `factories`;
+- зелёная матрица SQLite + PostgreSQL (таблица выше);
+- документация RU / EN / PL.
+
+**Block A закрыт** (D0–D2, T1–T2.2, S1). **Следующий модуль:** **D3** (DRF) — по [docs/PLAN.md](docs/PLAN.md).
 
 ---
 
@@ -567,17 +694,20 @@ python manage.py test tests.test_health tests.test_routing -v 2
 | Команда | Назначение |
 |---------|------------|
 | `python manage.py check` | системные проверки конфигурации |
-| `python manage.py test -v 2` | **полный** набор (398; skip зависит от `DB_ENGINE`) |
+| `pip install -r requirements-dev.txt` | pytest-контур (T2.2) |
+| `pytest tests/ -v --tb=short` | **полный** набор pytest (см. матрицу T2.2) |
+| `python manage.py test -v 2` | **полный** Django Test Runner (см. матрицу T2.2) |
 | `python manage.py test tests.test_health tests.test_routing -v 2` | только D1 / T1 |
-| `python manage.py test tests.test_device_model -v 2` | домен Device + транзакции |
+| `python manage.py test tests.test_device_model -v 2` | домен Device + транзакции (срез T2.1) |
 | `python manage.py test tests.test_normalization -v 2` | нормализация (dual-engine) |
+| `pytest tests/test_factories.py -v` | только фабрики (pytest) |
 | `python manage.py dbshell` | psql / sqlite3 для ручного SQL (S1) |
 
 ---
 
 ## Учебная программа
 
-Последовательность модулей: **D0** (инфраструктура) → **D1/T1** (HTTP, Client) → **D2/T2** (ORM) → **S1** (PostgreSQL, SQL) → **D3–D5B** (DRF, auth, Device Inventory) → **T6** (httpx, Pydantic, Allure) → **D6/T6b** (Compose, GHA).
+Последовательность модулей: **D0** → **D1/T1** → **D2/T2.1** → **S1** → **T2.2** → **D3–D5B** → **T6** → **D6/T6b**. Block **A** (до D3) завершён модулем T2.2.
 
 Полное описание модулей, результатов обучения и артефактов: **[docs/PLAN.md](docs/PLAN.md)** (также EN/PL).
 
@@ -591,8 +721,11 @@ python manage.py test tests.test_health tests.test_routing -v 2
 | D1.3 | `version/`, `reverse`, `resolve`, 404 |
 | T1 | `tests/test_health.py`, `tests/test_routing.py` |
 | D2 | `inventory` (полный домен), `core` (нормализация), миграции `0001`–`0005`, `DB_ENGINE` |
-| T2.1 | `test_device_model.py`, `test_normalization.py` (398 тестов, dual-engine skip) |
-| **S1** | `docs/SQL.*`, Postgres acceptance (**398 OK**, skipped=36 на PG) |
+| T2.1 | `test_device_model.py`, `test_normalization.py` (срез 398, dual-engine skip) |
+| **S1** | `docs/SQL.*`, Postgres acceptance (срез 398 OK) |
+| **T2.2** | `tests/factories/`, `conftest.py`, pytest + фабрики; матрица acceptance 2026-12-09 |
+
+**Block A:** закрыт.
 
 ---
 
@@ -600,8 +733,8 @@ python manage.py test tests.test_health tests.test_routing -v 2
 
 | Этап | Содержание |
 |------|------------|
-| T2.2 | pytest-django (завершение Block A) |
-| API | DRF ViewSets, аутентификация, фильтрация (D3–D5) |
+| **D3** | DRF: serializers, ViewSet, первая HTTP-регрессия |
+| API | аутентификация, фильтрация (D4–D5) |
 | Домен | heartbeat, DFU — паритет с `device_lab` |
 | Качество | pytest-django, покрытие API, Allure |
 | Доставка | Dockerfile, `docker-compose.yml`, workflow CI |
