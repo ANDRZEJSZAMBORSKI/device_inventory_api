@@ -215,7 +215,7 @@ Wynik akceptacyjny (2026-11-30):
 | `sqlite` | **398 OK** | **46** | testy tylko PostgreSQL |
 | `postgresql` | **398 OK** (dwa stabilne przebiegi) | **36** | testy tylko SQLite |
 
-### Pełny zestaw repozytorium (po T2.2, 2026-12-09)
+### Pełny zestaw repozytorium (po factory_boy, 2026-12-17)
 
 ```bash
 pip install -r requirements.txt -r requirements-dev.txt
@@ -225,8 +225,8 @@ pytest tests/ -v --tb=short
 
 | Runner | PostgreSQL | SQLite |
 |--------|------------|--------|
-| `manage.py test` | 821 OK, 40 skipped | 821 OK, 50 skipped |
-| `pytest tests/` | 1223 passed, 44 skipped | 1213 passed, 54 skipped |
+| `manage.py test` | 1294 OK, 40 skipped | 1270 OK, 64 skipped |
+| `pytest tests/` | 2506 passed, 44 skipped | 2482 passed, 68 skipped |
 
 Portfolio: [README.pl.md](../README.pl.md#migawka-repozytorium-portfolio).
 

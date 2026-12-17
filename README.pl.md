@@ -10,7 +10,7 @@ Dokument: **instrukcja eksploatacji** oraz **podręcznik** architektury Django p
 
 ## Migawka repozytorium (portfolio)
 
-**Rewizja:** 2026-12-09 · **Block A:** zamknięty · **Następny krok:** **D3** (DRF)
+**Rewizja:** 2026-12-17 · **Block A:** zamknięty · **Następny krok:** **D3** (DRF)
 
 | Obszar | Zrealizowane na `main` |
 |--------|------------------------|
@@ -19,14 +19,14 @@ Dokument: **instrukcja eksploatacji** oraz **podręcznik** architektury Django p
 | **Domena (D2)** | app `inventory` (pełny model), `core` — normalizacja |
 | **Migracje** | **0001–0006** (m.in. `normalize_text` na Postgres, reguła DFU `in_progress`) |
 | **T2.1 + S1** | `test_device_model`, `test_normalization`, `docs/SQL.pl.md` (+ RU, EN) |
-| **T2.2** | `tests/factories/` (`BaseFactory`), pytest + **celowe** duble `test_factories.py` / `test_factories_django.py`; **factory-boy** w `requirements-dev.txt` (kolejny etap) |
+| **T2.2** | ręczne `tests/factories/` i **factory_boy** w `tests/factory_boy_factories/` (11 modeli); fixture `factory_boy_factories`; pytest i `TestCase`; concurrency factory_boy tylko na PostgreSQL |
 
-### Regresja (2026-12-09; ustaw `DB_ENGINE` w `.env`)
+### Regresja (2026-12-17; ustaw `DB_ENGINE` w `.env`)
 
 | Runner | PostgreSQL | SQLite |
 |--------|------------|--------|
-| `pytest tests/` | **1223** passed, 44 skipped | **1213** passed, 54 skipped |
-| `manage.py test` | **821** OK, 40 skipped | **821** OK, 50 skipped |
+| `pytest tests/` | **2506** passed, 44 skipped | **2482** passed, 68 skipped |
+| `manage.py test` | **1294** OK, 40 skipped | **1270** OK, 64 skipped |
 
 Wycinek T2.1: **398 OK**, skip **46** / **36**. Commity: `0ba475a`, `1bd36d1`, `18ee7c0`.
 
@@ -115,7 +115,7 @@ Pełny zestaw pytest:
 pytest tests/ -v --tb=short
 ```
 
-Po module **T2.2** — [macierz akceptacji](#macierz-akceptacji-t22-2026-12-09). Wycinek **T2.1** (`test_device_model` + `test_normalization`): **398 OK**, skip **46** / **36**.
+Po module **T2.2** — [macierz akceptacji](#macierz-akceptacji-t22-2026-12-17). Wycinek **T2.1** (`test_device_model` + `test_normalization`): **398 OK**, skip **46** / **36**.
 
 Shell — utworzenie urządzenia:
 
@@ -282,18 +282,21 @@ Akceptacja S1: dual-engine, wycinek 398 OK. Moduł **T2.2** zamyka **Block A** (
 
 **Cel:** pytest-django obok `manage.py test`, fabryki danych dla `inventory`, regressja na SQLite i PostgreSQL.
 
-- **Teraz:** ręczne **`BaseFactory`** (`create`, `create_batch`).
-- **Potem:** **factory-boy** w `requirements-dev.txt` — osobny etap kursu.
-- **Dydaktyka:** te same scenariusze w **pytest** i **`TestCase`** — dwa pliki testów (zamierzone duble).
+- **Ręczne:** `tests/factories/` — własne `BaseFactory` (`create`, `create_batch`).
+- **factory_boy:** `tests/factory_boy_factories/` — `DjangoModelFactory` dla tych samych 11 modeli, własne `_create` i powtórka przy `IntegrityError`. Fixture `factory_boy_factories` w `tests/conftest.py`.
+- **Dwa runnery:** factory_boy jest w pytest (`test_*_factory.py`) i w `TestCase` (`test_*_factory_django.py`). Ręczny kontur zostaje w `test_factories.py` / `test_factories_django.py`.
+- **PostgreSQL:** `tests/test_factory_boy_concurrency.py` — równoległe tworzenie. Na SQLite te testy są pomijane.
 
 | Artefakt | Rola |
 |----------|------|
-| `requirements-dev.txt` | `pytest`, `pytest-django`, `factory-boy` |
+| `requirements-dev.txt` | `pytest`, `pytest-django`, `factory-boy==3.3.3` |
+| `tests/factory_boy_factories/` | factory_boy, 11 modeli |
 | `inventory/migrations/0006_…` | jeden `in_progress` FW na `device` |
-| `pytest.ini`, `tests/conftest.py` | konfiguracja pytest, fixture `factories` |
-| `tests/factories/*` | 11 modeli domeny |
-| `tests/test_factories.py` | pytest |
+| `pytest.ini`, `tests/conftest.py` | pytest, fixture `factories` i `factory_boy_factories` |
+| `tests/factories/*` | ręczne fabryki, 11 modeli |
+| `tests/test_factories.py` | pytest, ręczny kontur |
 | `tests/test_factories_django.py` | ten sam zestaw — Django runner |
+| `tests/test_factory_boy_concurrency.py` | równoległe tworzenie, tylko PostgreSQL |
 
 **Przykład — 50 urządzeń, jedna kategoria:**
 
@@ -307,20 +310,20 @@ DeviceFactory().create_batch(50, category=category)
 
 **Fixture pytest:** `factories[Device].create()` — patrz `tests/conftest.py`.
 
-### Macierz akceptacji T2.2 (2026-12-09)
+### Macierz akceptacji T2.2 (2026-12-17)
 
-Ustaw `DB_ENGINE` w `.env` przed każdym przebiegiem.
+Ustaw `DB_ENGINE` w `.env` przed każdym przebiegiem. Ręczne fabryki i factory_boy wchodzą w jeden pełny przebieg. Błędów nie było.
 
 | Runner | PostgreSQL | SQLite |
 |--------|------------|--------|
-| `pytest tests/` | 1223 passed, 44 skipped (~5:25) | 1213 passed, 54 skipped (~1:54) |
-| `manage.py test` | 821 OK, 40 skipped (~3:34) | 821 OK, 50 skipped (~1:06) |
+| `pytest tests/` | 2506 passed, 44 skipped | 2482 passed, 68 skipped |
+| `manage.py test` | 1294 OK, 40 skipped | 1270 OK, 64 skipped |
 
 | | `manage.py test` | `pytest` |
 |--|------------------|----------|
-| Pełny `tests/` (2026-12-09) | **821** | **1213–1223** |
+| Pełny `tests/` (2026-12-17) | **1270–1294** | **2482–2506** |
 
-Różne liczby testów między runnerami są **zamierzone** (duble fabryk, subtests, dual-engine skip).
+Różne liczby testów między runnerami są **zamierzone** (duble fabryk, subtests, dual-engine skip). Na SQLite jest więcej skip: concurrency factory_boy działa tylko na PostgreSQL. Wycinek T2.1 zostaje **398 OK**, skip **46** / **36**.
 
 **Block A zamknięty.** **Kolejny moduł:** **D3** (DRF).
 
@@ -351,7 +354,7 @@ Szczegóły: **[docs/PLAN.pl.md](docs/PLAN.pl.md)**.
 | **D2** | pełna domena `inventory`, `core`, migracje 0001–0006 |
 | **T2.1** | `test_device_model`, `test_normalization` (wycinek 398) |
 | **S1** | `docs/SQL.*`, dual-engine |
-| **T2.2** | fabryki, pytest; macierz 2026-12-09 |
+| **T2.2** | fabryki ręczne i factory_boy; macierz 2026-12-17 |
 
 **Block A:** zamknięty. **Kolejny:** D3 (DRF).
 

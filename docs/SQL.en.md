@@ -231,7 +231,7 @@ Recorded acceptance (2026-11-30):
 | `sqlite` | **398 OK** | **46** | PostgreSQL-only tests skipped |
 | `postgresql` | **398 OK** (two stable runs) | **36** | SQLite-only tests skipped |
 
-### Full repository suite (after T2.2, 2026-12-09)
+### Full repository suite (after factory_boy, 2026-12-17)
 
 ```bash
 pip install -r requirements.txt -r requirements-dev.txt
@@ -241,8 +241,8 @@ pytest tests/ -v --tb=short
 
 | Runner | PostgreSQL | SQLite |
 |--------|------------|--------|
-| `manage.py test` | 821 OK, 40 skipped | 821 OK, 50 skipped |
-| `pytest tests/` | 1223 passed, 44 skipped | 1213 passed, 54 skipped |
+| `manage.py test` | 1294 OK, 40 skipped | 1270 OK, 64 skipped |
+| `pytest tests/` | 2506 passed, 44 skipped | 2482 passed, 68 skipped |
 
 Portfolio summary: [README.en.md](../README.en.md#repository-snapshot-portfolio).
 

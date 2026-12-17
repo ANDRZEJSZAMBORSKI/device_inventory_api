@@ -10,7 +10,7 @@
 
 ## Снимок репозитория (портфолио)
 
-**Ревизия:** 2026-12-09 · **Block A:** закрыт (D0–D2, T1–T2.2, S1) · **Следующий этап:** **D3** (Django REST Framework)
+**Ревизия:** 2026-12-17 · **Block A:** закрыт (D0–D2, T1–T2.2, S1) · **Следующий этап:** **D3** (Django REST Framework)
 
 | Область | Реализовано в `main` |
 |---------|----------------------|
@@ -19,14 +19,14 @@
 | **Домен (D2)** | app `inventory` — справочники, `Device`, `Assignment`, `FirmwareUpdate`, история; `core` — нормализация текста |
 | **Миграции `inventory`** | **0001–0006** (схема, `DeviceCounter`, `normalize_text` + триггеры на PostgreSQL, ограничение DFU `in_progress`) |
 | **ORM и SQL (T2.1, S1)** | `tests/test_device_model.py`, `tests/test_normalization.py`, **`docs/SQL.md`** (+ EN, PL), переключатель `DB_ENGINE` |
-| **Фабрики и pytest (T2.2)** | `tests/factories/` (ручные `BaseFactory`), `conftest.py`, `pytest.ini`, `requirements-dev.txt`; **намеренно два** набора регрессии фабрик: pytest и `TestCase` (`test_factories.py` + `test_factories_django.py`); в dev-deps закреплён **factory-boy** (следующий этап курса) |
+| **Фабрики и pytest (T2.2)** | два контура: ручные `tests/factories/` и **factory_boy** в `tests/factory_boy_factories/` (11 моделей); fixture `factory_boy_factories`; pytest и `TestCase` на оба контура; concurrency factory_boy — PostgreSQL |
 
-### Регрессия (2026-12-09, перед прогоном задайте `DB_ENGINE` в `.env`)
+### Регрессия (2026-12-17, перед прогоном задайте `DB_ENGINE` в `.env`)
 
 | Раннер | PostgreSQL | SQLite |
 |--------|------------|--------|
-| `pytest tests/` | **1223** passed, 44 skipped (~5:25) | **1213** passed, 54 skipped (~1:54) |
-| `python manage.py test` | **821** OK, 40 skipped (~3:34) | **821** OK, 50 skipped (~1:06) |
+| `pytest tests/` | **2506** passed, 44 skipped | **2482** passed, 68 skipped |
+| `python manage.py test` | **1294** OK, 40 skipped | **1270** OK, 64 skipped |
 
 Срез **T2.1** (только `test_device_model` + `test_normalization`): **398 OK**, skip **46** (sqlite) / **36** (postgresql). Числа полного контура выше — за счёт фабрик, parametrized/subtests и dual-engine skip; это ожидаемо.
 
@@ -139,7 +139,7 @@ python manage.py test -v 2
 pytest tests/ -v --tb=short
 ```
 
-Ожидание для **полного** контура после модуля **T2.2** — см. [матрицу acceptance T2.2](#матрица-acceptance-t22-2026-12-09). Срез **T2.1** (только ORM и нормализация): `tests.test_device_model` + `tests.test_normalization` — **398 OK**, skip **46** (sqlite) / **36** (postgresql); см. [модуль S1](#модуль-s1--postgresql-и-sql--orm).
+Ожидание для **полного** контура после модуля **T2.2** — см. [матрицу acceptance T2.2](#матрица-acceptance-t22-2026-12-17). Срез **T2.1** (только ORM и нормализация): `tests.test_device_model` + `tests.test_normalization` — **398 OK**, skip **46** (sqlite) / **36** (postgresql); см. [модуль S1](#модуль-s1--postgresql-и-sql--orm).
 
 Проверка модели в shell (после `migrate`):
 
@@ -174,10 +174,14 @@ device_inventory_api/
     test_routing.py       # D1.3
     test_device_model.py  # D2 / T2: ORM, транзакции, полный домен
     test_normalization.py # нормализация ORM/SQL/triggers (dual-engine)
-    test_factories.py     # T2.2: pytest, фабрики
+    test_factories.py     # T2.2: pytest, ручные фабрики
     test_factories_django.py  # T2.2: те же сценарии через TestCase
-    conftest.py           # T2.2: fixtures pytest-django
-    factories/            # T2.2: ручные фабрики домена inventory
+    test_*_factory.py     # T2.2: pytest, factory_boy
+    test_*_factory_django.py  # T2.2: factory_boy через TestCase
+    test_factory_boy_concurrency.py  # T2.2: параллельное создание, PostgreSQL
+    conftest.py           # fixtures: factories и factory_boy_factories
+    factories/            # ручные фабрики
+    factory_boy_factories/  # factory_boy, 11 моделей
       base.py
       *_factory.py
   .env.example            # шаблон env (копия → .env локально)
@@ -186,7 +190,7 @@ device_inventory_api/
     SQL.md                # модуль S1: SQL ↔ ORM (RU/EN/PL)
   manage.py
   requirements.txt
-  requirements-dev.txt    # pytest, pytest-django (T2.2)
+  requirements-dev.txt    # pytest, pytest-django, factory-boy (T2.2)
   pytest.ini
   README.md
 ```
@@ -594,7 +598,7 @@ python manage.py test tests.test_health tests.test_routing -v 2
 1. Создать роль/БД (пример имён — в `.env.example`).
 2. В `.env`: `DB_ENGINE=postgresql`, заполнить `DB_*`.
 3. `python manage.py migrate`
-4. `python manage.py test -v 2` — для **полного** контура см. [матрицу T2.2](#матрица-acceptance-t22-2026-12-09); срез S1/T2.1 (ORM+SQL): **398 OK**, skip **36** (postgresql) / **46** (sqlite).
+4. `python manage.py test -v 2` — для **полного** контура см. [матрицу T2.2](#матрица-acceptance-t22-2026-12-17); срез S1/T2.1 (ORM+SQL): **398 OK**, skip **36** (postgresql) / **46** (sqlite).
 
 Учебный конспект с примерами запросов: **[docs/SQL.md](docs/SQL.md)**.
 
@@ -614,15 +618,19 @@ python manage.py test tests.test_health tests.test_routing -v 2
 
 Рядом с **`python manage.py test`** поднять контур **pytest-django**, ввести фабрики данных для домена `inventory` и зафиксировать регрессию на **SQLite** и **PostgreSQL**.
 
-- **Сейчас:** ручные классы **`BaseFactory`** (`create`, `create_batch`), вложенные фабрики для FK.
-- **Далее по курсу:** пакет **factory-boy** уже в `requirements-dev.txt`; код на factory_boy — отдельный этап.
-- **Учебно:** одни и те же сценарии фабрик гоняются и через **pytest**, и через **`django.test.TestCase`** — два файла, два раннера (см. артефакты ниже).
+- **Ручной контур:** `tests/factories/` — свои классы `BaseFactory` (`create`, `create_batch`).
+- **factory_boy:** `tests/factory_boy_factories/` — `DjangoModelFactory` на те же 11 моделей, свой `_create` с подготовкой полей и повтором при `IntegrityError`. Fixture `factory_boy_factories` в `tests/conftest.py`.
+- **Два раннера:** сценарии factory_boy есть и в pytest (`test_*_factory.py`), и в `TestCase` (`test_*_factory_django.py`). Ручной контур по-прежнему в `test_factories.py` / `test_factories_django.py`.
+- **PostgreSQL:** `tests/test_factory_boy_concurrency.py` — параллельное создание через factory_boy. На SQLite эти тесты пропускаются.
 
 ### Артефакты
 
 | Артефакт | Назначение |
 |----------|------------|
-| `requirements-dev.txt` | `pytest`, `pytest-django`, `factory-boy` (закреплён; миграция на factory_boy — позже) |
+| `requirements-dev.txt` | `pytest`, `pytest-django`, `factory-boy==3.3.3` |
+| `tests/factory_boy_factories/` | factory_boy для 11 моделей домена |
+| `tests/conftest.py` | fixtures `factories` (ручные) и `factory_boy_factories` |
+| `tests/test_factory_boy_concurrency.py` | параллельное создание, только PostgreSQL |
 | `inventory/migrations/0006_…` | ограничение «один `in_progress` FW на device» (см. таблицу миграций D2) |
 | `pytest.ini` | `DJANGO_SETTINGS_MODULE=config.settings`, `testpaths = tests` |
 | `tests/factories/base.py` | `create_batch`, валидация размера batch и списков полей |
@@ -686,19 +694,21 @@ def test_device_persisted(factories):
 |--------|------------------|----------|
 | Discovery | пакеты/модули Django `unittest` | все `tests/test_*.py` по `pytest.ini` |
 | БД | тестовая БД Django, транзакции `TestCase` | fixture `db` / `django_db` |
-| Объём (полный `tests/`) | меньше **собранных** методов (2026-12-09: **821**) | больше за счёт parametrized/subtests и pytest-классов (**1213–1223**) |
+| Объём (полный `tests/`, 2026-12-17) | **1270–1294** OK | **2482–2506** passed |
 | Когда использовать | регрессия «как в Django docs», CI-совместимость | фабрики, fixtures, быстрые unit-срезы |
 
 Разное число **passed** и **skipped** между раннерами и между `DB_ENGINE` — **нормально**: dual-engine `skipif` / `skipTest` и разный учёт подтестов.
 
-### Матрица acceptance T2.2 (2026-12-09)
+### Матрица acceptance T2.2 (2026-12-17)
 
-Перед каждым прогоном зафиксируйте `DB_ENGINE` в `.env`. Зафиксированные результаты репозитория:
+Перед каждым прогоном зафиксируйте `DB_ENGINE` в `.env`. Ручные фабрики и factory_boy входят в один полный прогон.
 
 | Раннер | PostgreSQL | SQLite |
 |--------|------------|--------|
-| **pytest** `tests/` | **1223 passed**, 44 skipped (~5:25) | **1213 passed**, 54 skipped (~1:54) |
-| **`manage.py test`** | **821** OK, 40 skipped (~3:34) | **821** OK, 50 skipped (~1:06) |
+| **pytest** `tests/` | **2506 passed**, 44 skipped | **2482 passed**, 68 skipped |
+| **`manage.py test`** | **1294** OK, 40 skipped | **1270** OK, 64 skipped |
+
+Ошибок нет. На SQLite больше skip: concurrency-тесты factory_boy помечены как PostgreSQL-only. Срез **T2.1** (только `test_device_model` + `test_normalization`) по-прежнему **398 OK**, skip **46** / **36**.
 
 Команды приёмки:
 
@@ -757,7 +767,7 @@ pytest tests/ -v --tb=short
 | D2 | `inventory` (полный домен), `core` (нормализация), миграции `0001`–`0006`, `DB_ENGINE` |
 | T2.1 | `test_device_model.py`, `test_normalization.py` (срез 398, dual-engine skip) |
 | **S1** | `docs/SQL.*`, Postgres acceptance (срез 398 OK) |
-| **T2.2** | `tests/factories/`, `conftest.py`, pytest + фабрики; матрица acceptance 2026-12-09 |
+| **T2.2** | ручные фабрики и factory_boy; матрица acceptance 2026-12-17 |
 
 **Block A:** закрыт.
 

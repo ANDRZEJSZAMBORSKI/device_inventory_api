@@ -2,13 +2,13 @@
 
 **EN** · [RU](PLAN.md) · [PL](PLAN.pl.md)
 
-**Version:** 2026-12-09  
+**Version:** 2026-12-17  
 **Case repository:** https://github.com/ANDRZEJSZAMBORSKI/device_inventory_api  
 **Prerequisite lab:** https://github.com/ANDRZEJSZAMBORSKI/hp-qa-junior-prep (`device_lab`)
 
 ---
 
-## 0. Repository status (portfolio, 2026-12-09)
+## 0. Repository status (portfolio, 2026-12-17)
 
 | Module | Status |
 |--------|--------|
@@ -16,15 +16,15 @@
 | D2 (`inventory` + `core`) | implemented, migrations **0001–0006** |
 | T2.1 | implemented (398 OK slice, dual-engine skips) |
 | S1 | implemented (`docs/SQL.*`) |
-| **T2.2** | **implemented** (manual factories, dual-runner suites) |
+| **T2.2** | **implemented** (manual factories and factory_boy, dual-runner, PG concurrency) |
 | D3–D6 | planned |
 
 **Block A closed.** Next: **D3** (DRF).
 
 | Runner | PostgreSQL | SQLite |
 |--------|------------|--------|
-| `pytest tests/` | 1223 passed, 44 skipped | 1213 passed, 54 skipped |
-| `manage.py test` | 821 OK, 40 skipped | 821 OK, 50 skipped |
+| `pytest tests/` | 2506 passed, 44 skipped | 2482 passed, 68 skipped |
+| `manage.py test` | 1294 OK, 40 skipped | 1270 OK, 64 skipped |
 
 Commits: `0ba475a`, `1bd36d1`, `18ee7c0`.
 
@@ -124,14 +124,14 @@ App `inventory`, full domain, migrations **`0001`–`0006`**, `DB_ENGINE` (sqlit
 
 ### T2.2 — pytest-django and data factories
 
-Manual `BaseFactory` classes (`create`, `create_batch`), nested factories for FKs, `tests/conftest.py` (`factories`, `api_client`), `requirements-dev.txt` (includes **factory-boy** for the next milestone), `pytest.ini`. **Intentional duplicate** suites: `test_factories.py` (pytest) and `test_factories_django.py` (`TestCase`). Regression via **pytest** and **`manage.py test`** on SQLite and PostgreSQL.
+Manual `BaseFactory` classes and factory_boy `DjangoModelFactory` classes for the same 11 models (`tests/factory_boy_factories/`), fixture `factory_boy_factories`, `IntegrityError` retry inside `_create`. Pytest and `TestCase` suites for both stacks. `tests/test_factory_boy_concurrency.py` runs on PostgreSQL and skips on SQLite. `requirements-dev.txt` pins `factory-boy==3.3.3`.
 
-**Acceptance matrix (repository, 2026-12-09):**
+**Acceptance matrix (repository, 2026-12-17):**
 
 | Runner | PostgreSQL | SQLite |
 |--------|------------|--------|
-| `pytest tests/` | 1223 passed, 44 skipped | 1213 passed, 54 skipped |
-| `manage.py test` | 821 OK, 40 skipped | 821 OK, 50 skipped |
+| `pytest tests/` | 2506 passed, 44 skipped | 2482 passed, 68 skipped |
+| `manage.py test` | 1294 OK, 40 skipped | 1270 OK, 64 skipped |
 
 T2.1-only slice (`test_device_model` + `test_normalization`) remains **398 OK** (46 / 36 skips). **Block A closed.** Next: **D3** DRF.
 
@@ -200,5 +200,5 @@ Django 5.2, DRF, PostgreSQL docs, OWASP API Security (auth module).
 | orm-d2 | full inventory domain, core normalization, migrations 0001–0006 |
 | orm-t2.1 | test_device_model, test_normalization (398 slice) |
 | s1-postgres | docs/SQL.*, Postgres acceptance |
-| t2.2-factories-pytest | tests/factories/, pytest-django, dual-runner matrix (2026-12-09) |
+| t2.2-factories-pytest | manual factories, factory_boy, dual-runner matrix (2026-12-17) |
 | planned | D3 DRF, D4 auth, … |

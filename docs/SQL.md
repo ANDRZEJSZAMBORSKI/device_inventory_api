@@ -352,7 +352,7 @@ python manage.py test tests.test_device_model tests.test_normalization -v 2
 | `sqlite` | **398 OK** | **46** | пропуски — PostgreSQL-only |
 | `postgresql` | **398 OK** (2 стабильных прогона) | **36** | пропуски — SQLite-only |
 
-### Полный контур репозитория (после T2.2, 2026-12-09)
+### Полный контур репозитория (после factory_boy, 2026-12-17)
 
 ```bash
 pip install -r requirements.txt -r requirements-dev.txt
@@ -362,8 +362,8 @@ pytest tests/ -v --tb=short
 
 | Раннер | PostgreSQL | SQLite |
 |--------|------------|--------|
-| `manage.py test` | 821 OK, 40 skipped | 821 OK, 50 skipped |
-| `pytest tests/` | 1223 passed, 44 skipped | 1213 passed, 54 skipped |
+| `manage.py test` | 1294 OK, 40 skipped | 1270 OK, 64 skipped |
+| `pytest tests/` | 2506 passed, 44 skipped | 2482 passed, 68 skipped |
 
 Сводка для портфолио: [README.md](../README.md#снимок-репозитория-портфолио).
 

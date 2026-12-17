@@ -10,7 +10,7 @@ This document is both a **runbook** (commands, layout, tests) and a **technical 
 
 ## Repository snapshot (portfolio)
 
-**Revision:** 2026-12-09 · **Block A:** closed (D0–D2, T1–T2.2, S1) · **Next:** **D3** (Django REST Framework)
+**Revision:** 2026-12-17 · **Block A:** closed (D0–D2, T1–T2.2, S1) · **Next:** **D3** (Django REST Framework)
 
 | Area | Delivered on `main` |
 |------|---------------------|
@@ -19,14 +19,14 @@ This document is both a **runbook** (commands, layout, tests) and a **technical 
 | **Domain (D2)** | `inventory` app — lookups, `Device`, assignments, firmware updates, history; `core` text normalization |
 | **`inventory` migrations** | **0001–0006** (schema, `DeviceCounter`, PostgreSQL `normalize_text` + triggers, DFU `in_progress` rule) |
 | **ORM & SQL (T2.1, S1)** | `test_device_model.py`, `test_normalization.py`, **`docs/SQL.en.md`** (+ RU, PL), `DB_ENGINE` switch |
-| **Factories & pytest (T2.2)** | `tests/factories/` (manual `BaseFactory`), `conftest.py`, `pytest.ini`, `requirements-dev.txt`; **intentional duplicate** factory suites for **pytest** and **Django `TestCase`**; **factory-boy** pinned for the next curriculum step |
+| **Factories & pytest (T2.2)** | manual `tests/factories/` and **factory_boy** in `tests/factory_boy_factories/` (11 models); fixture `factory_boy_factories`; pytest and `TestCase` for both; factory_boy concurrency on PostgreSQL |
 
-### Regression (2026-12-09; set `DB_ENGINE` in `.env` first)
+### Regression (2026-12-17; set `DB_ENGINE` in `.env` first)
 
 | Runner | PostgreSQL | SQLite |
 |--------|------------|--------|
-| `pytest tests/` | **1223** passed, 44 skipped (~5:25) | **1213** passed, 54 skipped (~1:54) |
-| `python manage.py test` | **821** OK, 40 skipped (~3:34) | **821** OK, 50 skipped (~1:06) |
+| `pytest tests/` | **2506** passed, 44 skipped | **2482** passed, 68 skipped |
+| `python manage.py test` | **1294** OK, 40 skipped | **1270** OK, 64 skipped |
 
 T2.1-only slice (`test_device_model` + `test_normalization`): **398 OK**, skip **46** / **36**. Full-suite counts differ by design (factories, parametrized/subtests).
 
@@ -136,7 +136,7 @@ Full pytest suite (`tests/`, requires `requirements-dev.txt`):
 pytest tests/ -v --tb=short
 ```
 
-After module **T2.2**, see the [T2.2 acceptance matrix](#t22-acceptance-matrix-2026-12-09). T2.1-only slice (`test_device_model` + `test_normalization`): **398 OK**, skip **46** (sqlite) / **36** (postgresql) — [module S1](#module-s1--postgresql-and-sql--orm).
+After module **T2.2**, see the [T2.2 acceptance matrix](#t22-acceptance-matrix-2026-12-17). T2.1-only slice (`test_device_model` + `test_normalization`): **398 OK**, skip **46** (sqlite) / **36** (postgresql) — [module S1](#module-s1--postgresql-and-sql--orm).
 
 ORM smoke in shell:
 
@@ -419,19 +419,22 @@ Module **T2.2** closes **Block A** (see below).
 
 Run **pytest-django** alongside **`manage.py test`**, add domain test factories, and record regression on **SQLite** and **PostgreSQL**.
 
-- **Current code:** manual **`BaseFactory`** (`create`, `create_batch`), nested factories for FKs.
-- **Next step:** **factory-boy** is already pinned in `requirements-dev.txt`; migration of factories to factory_boy is a separate milestone.
-- **Teaching choice:** the same factory scenarios run under **pytest** and under **`django.test.TestCase`** (`test_factories.py` + `test_factories_django.py`).
+- **Manual stack:** `tests/factories/` — hand-written `BaseFactory` (`create`, `create_batch`).
+- **factory_boy:** `tests/factory_boy_factories/` — `DjangoModelFactory` for the same 11 models, custom `_create` with field preparation and an `IntegrityError` retry. Fixture `factory_boy_factories` in `tests/conftest.py`.
+- **Two runners:** factory_boy scenarios live in pytest (`test_*_factory.py`) and in `TestCase` (`test_*_factory_django.py`). The manual stack stays in `test_factories.py` / `test_factories_django.py`.
+- **PostgreSQL:** `tests/test_factory_boy_concurrency.py` creates rows in parallel. Those tests skip on SQLite.
 
 ### Deliverables
 
 | Artifact | Role |
 |----------|------|
-| `requirements-dev.txt` | `pytest`, `pytest-django`, `factory-boy` (pinned; factory_boy rollout later) |
+| `requirements-dev.txt` | `pytest`, `pytest-django`, `factory-boy==3.3.3` |
+| `tests/factory_boy_factories/` | factory_boy for 11 domain models |
+| `tests/test_factory_boy_concurrency.py` | parallel creates, PostgreSQL only |
 | `inventory/migrations/0006_…` | at most one `in_progress` `FirmwareUpdate` per `device` (see D2 migrations table) |
 | `pytest.ini` | `DJANGO_SETTINGS_MODULE=config.settings`, `testpaths = tests` |
 | `tests/factories/` | one factory per inventory model (FK layers 0→1→2) |
-| `tests/conftest.py` | `api_client`, **`factories`** dict |
+| `tests/conftest.py` | `api_client`, **`factories`**, **`factory_boy_factories`** |
 | `tests/test_factories.py` | pytest regression for factories |
 | `tests/test_factories_django.py` | **same** scenarios via `TestCase` (intentional duplicate) |
 | `tests/test_base_factory.py` | unit tests for `create_batch` |
@@ -459,19 +462,21 @@ def test_device_persisted(factories):
 | Aspect | `manage.py test` | `pytest` |
 |--------|------------------|----------|
 | Discovery | Django `unittest` | all `tests/test_*.py` via `pytest.ini` |
-| Full `tests/` volume (2026-12-09) | **821** tests | **1213–1223** tests |
+| Full `tests/` volume (2026-12-17) | **1270–1294** OK | **2482–2506** passed |
 | Typical use | Django-docs style regression | fixtures, parametrized tests, factory lab |
 
 Different **passed** / **skipped** counts between runners and engines are expected (dual-engine skips, parametrized/subtests under pytest).
 
-### T2.2 acceptance matrix (2026-12-09)
+### T2.2 acceptance matrix (2026-12-17)
 
-Set `DB_ENGINE` in `.env` before each run.
+Set `DB_ENGINE` in `.env` before each run. Manual factories and factory_boy are in the same full run. No failures.
 
 | Runner | PostgreSQL | SQLite |
 |--------|------------|--------|
-| `pytest tests/` | 1223 passed, 44 skipped (~5:25) | 1213 passed, 54 skipped (~1:54) |
-| `manage.py test` | 821 OK, 40 skipped (~3:34) | 821 OK, 50 skipped (~1:06) |
+| `pytest tests/` | 2506 passed, 44 skipped | 2482 passed, 68 skipped |
+| `manage.py test` | 1294 OK, 40 skipped | 1270 OK, 64 skipped |
+
+SQLite skips more tests: factory_boy concurrency is PostgreSQL-only. The T2.1 slice (`test_device_model` + `test_normalization`) is still **398 OK**, skip **46** / **36**.
 
 ```bash
 pip install -r requirements.txt -r requirements-dev.txt
@@ -514,7 +519,7 @@ Sequence: **D0** → **D1/T1** → **D2/T2** → **S1** → **D3–D5B** → **T
 | **D2** | full `inventory` domain, `core` normalization, migrations `0001`–`0006` |
 | **T2.1** | `test_device_model.py`, `test_normalization.py` (398 slice) |
 | **S1** | `docs/SQL.*`, Postgres acceptance (398 slice) |
-| **T2.2** | `tests/factories/`, pytest + factories; acceptance 2026-12-09 |
+| **T2.2** | manual factories and factory_boy; acceptance 2026-12-17 |
 
 **Block A:** closed.
 
