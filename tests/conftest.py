@@ -22,6 +22,17 @@ from tests.factories.firmware_update_factory import FirmwareUpdateFactory
 from tests.factories.maintenance_factory import MaintenanceFactory
 from tests.factories.device_history_factory import DeviceHistoryFactory
 from tests.factories.employee_history_factory import EmployeeHistoryFactory
+from tests.factory_boy_factories import ManufacturerFactory as ManufacturerFactoryBoy
+from tests.factory_boy_factories import CategoryFactory as CategoryFactoryBoy
+from tests.factory_boy_factories import DepartmentFactory as DepartmentFactoryBoy
+from tests.factory_boy_factories import OfficeFactory as OfficeFactoryBoy
+from tests.factory_boy_factories import EmployeeFactory as EmployeeFactoryBoy
+from tests.factory_boy_factories import DeviceFactory as DeviceFactoryBoy
+from tests.factory_boy_factories import AssignmentFactory as AssignmentFactoryBoy
+from tests.factory_boy_factories import FirmwareUpdateFactory as FirmwareUpdateFactoryBoy
+from tests.factory_boy_factories import MaintenanceFactory as MaintenanceFactoryBoy
+from tests.factory_boy_factories import DeviceHistoryFactory as DeviceHistoryFactoryBoy
+from tests.factory_boy_factories import EmployeeHistoryFactory as EmployeeHistoryFactoryBoy
 
 @pytest.fixture
 def api_client():
@@ -42,4 +53,20 @@ def factories(db):
         Maintenance: MaintenanceFactory(),
         DeviceHistory: DeviceHistoryFactory(),
         EmployeeHistory: EmployeeHistoryFactory(),
+    }
+
+@pytest.fixture
+def factory_boy_factories(db):
+    return {
+        Manufacturer: ManufacturerFactoryBoy,
+        Category: CategoryFactoryBoy,
+        Department: DepartmentFactoryBoy,
+        Office: OfficeFactoryBoy,
+        Employee: EmployeeFactoryBoy,
+        Device: DeviceFactoryBoy,
+        Assignment: AssignmentFactoryBoy,
+        FirmwareUpdate: FirmwareUpdateFactoryBoy, 
+        Maintenance: MaintenanceFactoryBoy,
+        DeviceHistory: DeviceHistoryFactoryBoy,
+        EmployeeHistory: EmployeeHistoryFactoryBoy,
     }
